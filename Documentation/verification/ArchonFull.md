@@ -4,7 +4,7 @@
 - Scope: `ArchonFull` library, `ArchonModelCLI` (`archon-model`), `ArchonExampleApp` (`archon-example-app`)
 - Toolchain: `DEVELOPER_DIR=/Applications/Xcode-27.0-RC.app/Contents/Developer` (Swift 6.4, macOS 27 SDK)
 - Host: macOS 26.6.2 (arm64). The package's minimum platform is macOS 27.
-- Status: **partial**. All tests compile; none could execute on this host (see Limitations).
+- Status: **partial**. All tests compile. The 56 cross-platform tests (including the 14 new re-export tests) **passed** on the iOS 27 Simulator. The 35 macOS-only executable-contract tests compile but could not run on this macOS 26 host (see Limitations).
 
 ## 1. Product purpose
 
@@ -113,9 +113,15 @@ Window contents (library, discover, storage, system model, status) are not inspe
 | `swiftpm-testing-helper --test-bundle-path …/ArchonFullTests --testing-library swift-testing` | **FAIL (environment)**: `Library not loaded: @rpath/XCTest.framework … built for macOS 27.0` |
 | `.build/out/Products/Debug/archon-model --help` | **FAIL (environment)**: dyld cannot load `CoreAI.framework` (macOS 27 only) |
 | Diagnostic: `archon-model` re-linked with `-Xlinker -weak_framework -Xlinker CoreAI` (separate scratch path, no source change) | **FAIL (environment)**: `Symbol not found … AppIntents.EntityQuery.allowedExecutionTargets` in the system AppIntents. The binary also depends on macOS 27 symbols in other system frameworks, so weak-linking CoreAI cannot make it run on macOS 26. |
+| iOS 27 Simulator run. Scratch copy of the repo; its `Package.swift` drops `ArchonInference`/`LlamaFramework` (no iOS-simulator slice) and the two macOS-only executables. The committed `Package.swift` is unchanged. Command: `DEVELOPER_DIR=… xcodebuild test -scheme ArchonKit-Package -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:ArchonFullTests -skipMacroValidation -skipPackagePluginValidation` | **PASS**: `✔ Test run with 56 tests in 5 suites passed`, `** TEST SUCCEEDED **`. Suites: "ArchonFull re-export surface", "ArchonFull Search+Sandbox Coverage", ComputerUseCoverageSuite, ConnectCoverageSuite, ContextCoverageSuite |
 | `git diff --check` | clean |
 
-Number of tests that passed at runtime on this host: **0**, because nothing in the ArchonFullTests bundle or the two executables can load here. Every CLI assertion was written from the exact strings, exit codes and control flow in `Tools/ArchonModelCLI/main.swift` and the ArchonModels sources it calls (validator, `LocalModelCatalog`, `StaticModelCatalog`, `ModelSearchRequest` limit clamp, `ModelPrepRecipeIndex`). None was confirmed by execution.
+Runtime results:
+
+- **56/56 passed** on the iOS 27 Simulator: 14 new re-export tests and 42 existing tests.
+- **0 of 35 executed** for the macOS-only tests (33 `archon-model` + 2 `archon-example-app`). These are compiled only under `#if os(macOS)`, and neither the macOS test bundle nor the two binaries can load on macOS 26.
+
+Every CLI assertion was written from the exact strings, exit codes and control flow in `Tools/ArchonModelCLI/main.swift` and the ArchonModels sources it calls (validator, `LocalModelCatalog`, `StaticModelCatalog`, `ModelSearchRequest` limit clamp, `ModelPrepRecipeIndex`). None was confirmed by execution.
 
 To run the suite on a macOS 27 host:
 
@@ -132,7 +138,9 @@ If a binary is missing, the executable tests record a failure that names the bui
 
 None. No defect was found in `Sources/ArchonFull`, `Tools/ArchonModelCLI` or `Examples/ArchonExampleApp` during source review. No product source was changed.
 
-## 6. Edge cases covered (in written tests, not yet executed)
+## 6. Edge cases covered
+
+The re-export and existing ArchonFull tests ran on the iOS 27 Simulator. The CLI and app edge cases below are written but have not been executed.
 
 Boundaries:
 - `--limit 0` is clamped to 1.
@@ -166,7 +174,7 @@ Integration:
 
 ## 7. Limitations
 
-1. **Host OS (blocker for runtime evidence).** The VM runs macOS 26.6.2. The package, its frameworks (CoreAI, AppIntents symbols) and the Xcode 27 XCTest/Testing runtime need macOS 27. The test bundle and both executables fail in dyld before any test code runs.
+1. **Host OS (blocks runtime evidence for the executables).** The VM runs macOS 26.6.2. The package, its frameworks (CoreAI, AppIntents symbols) and the Xcode 27 XCTest/Testing runtime need macOS 27. The macOS test bundle and both executables fail in dyld before any test code runs. The cross-platform tests were run on the iOS 27 Simulator instead. `archon-model` and `archon-example-app` are macOS-only executables and cannot run there.
 2. **No downloads.** `archon-model download` is checked only for its help and usage contract.
 3. **Hardware/runtime-bound paths.** `benchmark` beyond its preconditions and `convert --experimental` need real Core AI or MLX runtimes and real model artifacts.
 4. **UI.** `archon-example-app` gets a launch/terminate contract only. Its SwiftUI content is not driven.
