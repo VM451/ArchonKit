@@ -135,6 +135,24 @@ public struct ArchonAuditEvent: Codable, Equatable, Sendable, Identifiable {
         self.metadata = ArchonRedactor.redact(metadata)
         self.createdAt = createdAt
     }
+
+    /// Decoded events pass through the same redaction as `init`, so an event
+    /// loaded from untrusted storage cannot carry credential-shaped metadata.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            category: try container.decode(String.self, forKey: .category),
+            action: try container.decode(String.self, forKey: .action),
+            outcome: try container.decode(String.self, forKey: .outcome),
+            metadata: try container.decode([String: String].self, forKey: .metadata),
+            createdAt: try container.decode(Date.self, forKey: .createdAt)
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, category, action, outcome, metadata, createdAt
+    }
 }
 
 public protocol ArchonAuditSink: Sendable {
@@ -664,11 +682,13 @@ private func archonPredictedProcessMemoryLimit(
         return UInt64(min(Double(physicalMemoryBytes) * 0.40, 6.0 * gibibyte))
     case .macOS:
         // macOS has no single Jetsam-style app ceiling. Keep a large but
-        // bounded envelope and retain at least 2 GiB for the rest of the host.
+        // bounded envelope and retain 2 GiB (or half of a small host's RAM)
+        // for the rest of the host, so the envelope never shrinks as RAM grows.
         let fractionLimit = UInt64(Double(physicalMemoryBytes) * 0.75)
+        let halfLimit = UInt64(Double(physicalMemoryBytes) * 0.50)
         let hostRoomLimit = physicalMemoryBytes > UInt64(2.0 * gibibyte)
-            ? physicalMemoryBytes - UInt64(2.0 * gibibyte)
-            : UInt64(Double(physicalMemoryBytes) * 0.50)
+            ? max(physicalMemoryBytes - UInt64(2.0 * gibibyte), halfLimit)
+            : halfLimit
         return min(fractionLimit, hostRoomLimit)
     }
 }
