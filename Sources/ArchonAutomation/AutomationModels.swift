@@ -60,7 +60,7 @@ public struct AutomationTrigger: Codable, Sendable, Equatable {
         case .once:
             guard date != nil else { throw AutomationError.invalidJob("once trigger requires a date") }
         case .repeating:
-            guard let interval, interval > 0 else { throw AutomationError.invalidJob("repeating trigger requires a positive interval") }
+            guard let interval, interval.isFinite, interval > 0 else { throw AutomationError.invalidJob("repeating trigger requires a positive interval") }
             guard date != nil else { throw AutomationError.invalidJob("repeating trigger requires a start date") }
         case .fileChanged:
             guard let path, !path.isEmpty else { throw AutomationError.invalidJob("fileChanged trigger requires a path") }
@@ -148,7 +148,7 @@ public struct AutomationJob: Codable, Sendable, Equatable, Identifiable {
 
     private func decodedPayloadObject() throws -> Any {
         guard let data = payloadJSON.data(using: .utf8),
-              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw AutomationError.invalidJob("payloadJSON must be a valid JSON object")
         }
         return object
