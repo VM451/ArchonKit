@@ -32,7 +32,7 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
 
     private let framesContinuation: AsyncThrowingStream<VisionFrame, Error>.Continuation
     private let outputQueue = DispatchQueue(label: "ArchonVision.ScreenCaptureKit", qos: .userInitiated)
-    private let state = OSAllocatedUnfairLock<(stream: SCStream?, running: Bool)>(initialState: (nil, false))
+    private let state = OSAllocatedUnfairLock<(stream: SCStream?, running: Bool, generation: Int)>(initialState: (nil, false, 0))
 
     public override init() {
         let (stream, continuation) = AsyncThrowingStream<VisionFrame, Error>.makeStream(bufferingPolicy: .bufferingNewest(3))
@@ -50,12 +50,13 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
     ///   - framesPerSecond: capture cadence, clamped to 1...10.
     ///   - maximumDimension: longest encoded dimension, clamped to 320...4096.
     public func start(framesPerSecond: Int = 1, maximumDimension: Int = 1600) async throws {
-        let alreadyRunning = state.withLock { current in
-            if current.running { return true }
+        let startup = state.withLock { current -> (alreadyRunning: Bool, generation: Int) in
+            if current.running { return (true, current.generation) }
             current.running = true
-            return false
+            current.generation += 1
+            return (false, current.generation)
         }
-        if alreadyRunning { throw ScreenCaptureError.alreadyStarted }
+        if startup.alreadyRunning { throw ScreenCaptureError.alreadyStarted }
 
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -74,9 +75,14 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
             try captureStream.addStreamOutput(self, type: .screen, sampleHandlerQueue: outputQueue)
             try await captureStream.startCapture()
 
-            state.withLock { current in
+            let shouldActivate = state.withLock { current -> Bool in
+                guard current.running, current.generation == startup.generation else { return false }
                 current.stream = captureStream
-                current.running = true
+                return true
+            }
+            guard shouldActivate else {
+                try? await captureStream.stopCapture()
+                throw CancellationError()
             }
         } catch {
             state.withLock { current in
@@ -92,6 +98,7 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
             defer {
                 current.stream = nil
                 current.running = false
+                current.generation += 1
             }
             return current.stream
         }
