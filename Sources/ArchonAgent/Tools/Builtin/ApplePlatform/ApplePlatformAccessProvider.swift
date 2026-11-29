@@ -382,14 +382,14 @@ public actor MockFilesService: FilesServiceProtocol {
     }
     public func writeFile(path: String, content: String) async throws -> String {
         storage[path] = content
-        return "Successfully saved \(content.count) bytes to '\(path)'."
+        return "Successfully saved \(content.utf8.count) bytes to '\(path)'."
     }
     public func listDirectory(path: String) async throws -> String {
         storage.keys.joined(separator: "\n")
     }
     public func fileMetadata(path: String) async throws -> String {
         if let content = storage[path] {
-            return "Path: \(path) | Size: \(content.count) bytes | Format: UTF-8"
+            return "Path: \(path) | Size: \(content.utf8.count) bytes | Format: UTF-8"
         }
         return "File not found."
     }
@@ -818,7 +818,7 @@ public actor NativeFilesService: FilesServiceProtocol {
     public func writeFile(path: String, content: String) async throws -> String {
         let url = try SandboxPathResolver.resolve(path, relativeTo: rootDirectory)
         try content.write(to: url, atomically: true, encoding: .utf8)
-        return "Successfully wrote \(content.count) bytes to '\(path)'."
+        return "Successfully wrote \(content.utf8.count) bytes to '\(path)'."
     }
 
     public func listDirectory(path: String) async throws -> String {

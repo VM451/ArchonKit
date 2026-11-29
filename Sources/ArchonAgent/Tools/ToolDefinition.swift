@@ -97,17 +97,19 @@ private enum ToolSchemaValidator {
             throw ToolValidationError.invalidArguments("\(path) must be \(type).")
         }
 
-        if let properties = schema["properties"] as? [String: Any],
+        // `required` applies to any object, whether or not `properties` is declared.
+        if let required = schema["required"] as? [Any],
            let object = value as? [String: Any] {
-            if let required = schema["required"] as? [Any] {
-                for requiredValue in required {
-                    guard let name = requiredValue as? String,
-                          let present = object[name], !(present is NSNull) else {
-                        throw ToolValidationError.invalidArguments("\(path) is missing required field \(requiredValue).")
-                    }
+            for requiredValue in required {
+                guard let name = requiredValue as? String,
+                      let present = object[name], !(present is NSNull) else {
+                    throw ToolValidationError.invalidArguments("\(path) is missing required field \(requiredValue).")
                 }
             }
+        }
 
+        if let properties = schema["properties"] as? [String: Any],
+           let object = value as? [String: Any] {
             if let additionalProperties = schema["additionalProperties"] as? Bool,
                !additionalProperties,
                let unknown = object.keys.filter({ properties[$0] == nil }).sorted().first {
