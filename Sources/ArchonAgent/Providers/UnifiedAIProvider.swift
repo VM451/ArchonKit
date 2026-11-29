@@ -227,7 +227,7 @@ public enum ArchonAI: Sendable {
             return CloudflareProvider(apiKey: apiKey, accountID: accountID, model: model)
 
         case .ollama(let endpoint, let model):
-            return OllamaProvider(model: model, endpoint: endpoint)
+            return OllamaProvider(model: model, endpoint: OllamaProvider.chatEndpoint(forServer: endpoint))
 
         case .lmStudio(let baseURL, let model, let apiKey):
             return LMStudioProvider(model: model, baseURL: baseURL, apiKey: apiKey)
