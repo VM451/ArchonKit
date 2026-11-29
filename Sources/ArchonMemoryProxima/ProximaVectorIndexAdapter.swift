@@ -124,6 +124,10 @@ public actor ProximaVectorIndexAdapter: ArchonMemory.VectorIndex {
     private var index: HNSWIndex
     private var records: [UUID: [Float]] = [:]
     private var rebuilding = false
+    /// Incremented whenever `rebuild` swaps in a replacement index, so a
+    /// mutation suspended across that swap can detect it landed in a retired
+    /// index instead of silently desynchronizing `records` from `index`.
+    private var generation: UInt64 = 0
 
     public init(
         dimension: Int,
@@ -246,6 +250,7 @@ public actor ProximaVectorIndexAdapter: ArchonMemory.VectorIndex {
             try Task.checkCancellation()
             index = replacement
             self.records = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.vector) })
+            generation &+= 1
         } catch let error as ArchonMemory.VectorIndexError {
             throw error
         } catch is CancellationError {
@@ -365,12 +370,16 @@ public actor ProximaVectorIndexAdapter: ArchonMemory.VectorIndex {
             throw ProximaVectorIndexError.busy
         }
         try Self.validate(vector, dimension: dimension)
+        let observedGeneration = generation
         do {
             try await index.add(Vector(vector), id: id)
-            records[id] = vector
         } catch {
             throw ProximaVectorIndexError.candidateFailure(error.localizedDescription)
         }
+        guard generation == observedGeneration else {
+            throw ProximaVectorIndexError.busy
+        }
+        records[id] = vector
     }
 
     @discardableResult
@@ -378,7 +387,11 @@ public actor ProximaVectorIndexAdapter: ArchonMemory.VectorIndex {
         guard !rebuilding else {
             throw ProximaVectorIndexError.busy
         }
+        let observedGeneration = generation
         let removed = await index.remove(id: id)
+        guard generation == observedGeneration else {
+            throw ProximaVectorIndexError.busy
+        }
         if removed { records.removeValue(forKey: id) }
         return removed
     }
