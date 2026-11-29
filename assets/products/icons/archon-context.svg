@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonContext product logo</title>
+  <desc id="desc">A bounded frame with ordered context lines representing deterministic request assembly and token budgeting.</desc>
+
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+  <g id="product-mark">
+
+    <path d="M39 34v60M89 34v60M39 34h18M71 34h18M39 94h18M71 94h18" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <rect x="49" y="45" width="30" height="8" rx="4" fill="#58D0B8"/>
+    <rect x="49" y="61" width="22" height="8" rx="4" fill="#F2EFE6"/>
+    <rect x="49" y="77" width="34" height="8" rx="4" fill="#F2EFE6"/>
+  </g>
+</svg>
