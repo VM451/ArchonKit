@@ -175,17 +175,27 @@ public struct LLMAsJudgeEvaluator<State: AgentState>: EvalMetric {
         let response = try await judgeProvider.generate(prompt: prompt)
         let text = response.text
 
-        var score = 1.0
-        var isPass = true
-        if let scoreRange = text.range(of: "SCORE:") {
-            let after = text[scoreRange.upperBound...]
-            let scanner = Scanner(string: String(after))
-            if let parsed = scanner.scanDouble() {
-                score = parsed
-                isPass = parsed >= 0.7
-            }
+        // Fail closed: a verdict without a usable score is never a pass.
+        guard let parsed = Self.parseScore(from: text) else {
+            return EvalScore(
+                metricName: name,
+                score: 0.0,
+                isPassing: false,
+                reason: "Judge output did not contain a parsable 'SCORE: <0.0-1.0>'. Output: \(text)"
+            )
         }
+        let score = parsed
+        let isPass = parsed >= 0.7
 
         return EvalScore(metricName: name, score: score, isPassing: isPass, reason: text)
+    }
+
+    /// Extracts the first `SCORE:` value. Returns nil when the marker is missing
+    /// or the value is not a finite number within 0...1.
+    static func parseScore(from text: String) -> Double? {
+        guard let scoreRange = text.range(of: "SCORE:", options: .caseInsensitive) else { return nil }
+        let scanner = Scanner(string: String(text[scoreRange.upperBound...]))
+        guard let parsed = scanner.scanDouble(), parsed.isFinite, (0.0...1.0).contains(parsed) else { return nil }
+        return parsed
     }
 }

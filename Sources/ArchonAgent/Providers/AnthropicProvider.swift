@@ -62,7 +62,7 @@ public final class AnthropicProvider: LLMProvider, @unchecked Sendable {
                 [
                     "name": t.name,
                     "description": t.description,
-                    "input_schema": t.parametersJSONSchema
+                    "input_schema": OpenAIProvider.jsonCompatible(t.parametersJSONSchema)
                 ]
             }
         }
@@ -86,7 +86,7 @@ public final class AnthropicProvider: LLMProvider, @unchecked Sendable {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw GraphError.toolExecutionFailed(
                 toolName: "Anthropic",
-                errorDescription: "The provider returned HTTP status (httpResponse.statusCode)."
+                errorDescription: "The provider returned HTTP status \(httpResponse.statusCode)."
             )
         }
 

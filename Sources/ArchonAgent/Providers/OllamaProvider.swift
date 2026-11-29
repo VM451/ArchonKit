@@ -41,7 +41,7 @@ public final class OllamaProvider: LLMProvider, @unchecked Sendable {
                     "function": [
                         "name": t.name,
                         "description": t.description,
-                        "parameters": t.parametersJSONSchema
+                        "parameters": OpenAIProvider.jsonCompatible(t.parametersJSONSchema)
                     ]
                 ]
             }
@@ -64,7 +64,7 @@ public final class OllamaProvider: LLMProvider, @unchecked Sendable {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw GraphError.toolExecutionFailed(
                 toolName: "Ollama",
-                errorDescription: "The provider returned HTTP status (httpResponse.statusCode)."
+                errorDescription: "The provider returned HTTP status \(httpResponse.statusCode)."
             )
         }
 

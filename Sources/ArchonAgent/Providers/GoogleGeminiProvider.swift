@@ -70,7 +70,7 @@ public final class GoogleGeminiProvider: LLMProvider, @unchecked Sendable {
                 [
                     "name": t.name,
                     "description": t.description,
-                    "parameters": t.parametersJSONSchema
+                    "parameters": OpenAIProvider.jsonCompatible(t.parametersJSONSchema)
                 ]
             }
             payload["tools"] = [["function_declarations": declarations]]
@@ -94,7 +94,7 @@ public final class GoogleGeminiProvider: LLMProvider, @unchecked Sendable {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw GraphError.toolExecutionFailed(
                 toolName: "GoogleGemini",
-                errorDescription: "The provider returned HTTP status (httpResponse.statusCode)."
+                errorDescription: "The provider returned HTTP status \(httpResponse.statusCode)."
             )
         }
 
