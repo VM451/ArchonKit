@@ -84,26 +84,38 @@ public actor InProcessWebKitExecutionProvider: SandboxExecutionProvider {
         guard !request.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw SandboxError.invalidExecutionRequest("Script must not be empty.")
         }
-        if let timeout = request.timeout, timeout <= 0 {
+        if let timeout = request.timeout, !(timeout.isFinite && timeout > 0) {
             throw SandboxError.invalidExecutionRequest("Timeout must be greater than zero.")
         }
 
         let start = ContinuousClock.now
         let output: String
         if let timeout = request.timeout {
-            output = try await withThrowingTaskGroup(of: String.self) { group in
-                group.addTask {
-                    try await self.engine.evaluateScript(request.script)
+            // The evaluator (WebKit) may ignore task cancellation, so the
+            // timeout must not wait for it to return: race unstructured tasks.
+            let engine = self.engine
+            let race = ExecutionRace()
+            let work = Task {
+                do {
+                    race.finish(.success(try await engine.evaluateScript(request.script)))
+                } catch {
+                    race.finish(.failure(error))
                 }
-                group.addTask {
+            }
+            let timer = Task {
+                do {
                     try await Task.sleep(for: .seconds(timeout))
-                    throw SandboxError.timeout("script execution")
-                }
-                defer { group.cancelAll() }
-                guard let first = try await group.next() else {
-                    throw SandboxError.executionFailed("Execution completed without a result.")
-                }
-                return first
+                    race.finish(.failure(SandboxError.timeout("script execution")))
+                } catch {}
+            }
+            defer {
+                work.cancel()
+                timer.cancel()
+            }
+            output = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { race.await($0) }
+            } onCancel: {
+                race.finish(.failure(CancellationError()))
             }
         } else {
             output = try await engine.evaluateScript(request.script)
@@ -117,6 +129,37 @@ public actor InProcessWebKitExecutionProvider: SandboxExecutionProvider {
             networkAccessPermitted: engine.configuration.allows(.network),
             duration: duration.timeInterval
         )
+    }
+}
+
+/// First-result-wins rendezvous between the evaluation, its timeout, and cancellation.
+private final class ExecutionRace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var result: Result<String, any Error>?
+    private var continuation: CheckedContinuation<String, any Error>?
+
+    func finish(_ result: Result<String, any Error>) {
+        lock.lock()
+        guard self.result == nil else {
+            lock.unlock()
+            return
+        }
+        self.result = result
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
+    }
+
+    func await(_ continuation: CheckedContinuation<String, any Error>) {
+        lock.lock()
+        if let result {
+            lock.unlock()
+            continuation.resume(with: result)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
     }
 }
 

@@ -193,7 +193,10 @@ public actor SandboxEngine {
             let toolName = (jsonObject["toolName"] as? String) ?? ""
             let argsObject = jsonObject["arguments"] ?? [:]
             var argsJSON = "{}"
-            if let argsData = try? JSONSerialization.data(withJSONObject: argsObject),
+            // `.fragmentsAllowed` is required: page-controlled `arguments` may be a
+            // string/number/bool/null, and serializing a non-container without it
+            // raises an Objective-C exception that `try?` cannot catch.
+            if let argsData = try? JSONSerialization.data(withJSONObject: argsObject, options: [.fragmentsAllowed]),
                let str = String(data: argsData, encoding: .utf8) {
                 argsJSON = str
             }
@@ -345,16 +348,49 @@ public actor SandboxEngine {
             ))
             throw error
         }
+        // `WKWebView.evaluateJavaScript` cannot return a Promise, so the loader
+        // records its outcome under a one-shot key that is polled below.
+        let stateKey = "__archonLoad_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+        let pendingToken = "archon-load-pending:\(stateKey)"
         let script = """
-        (async () => {
-          const response = await fetch(\(Self.javascriptStringLiteral("sandbox://app/\(file.path)")));
-          const bytes = await response.arrayBuffer();
-          return await WebAssembly.compile(bytes).then(() => "wasm-loaded", (error) => { throw new Error(String(error)); });
+        (() => {
+          const key = \(Self.javascriptStringLiteral(stateKey));
+          window[key] = "pending";
+          (async () => {
+            const response = await fetch(\(Self.javascriptStringLiteral("sandbox://app/\(file.path)")));
+            const bytes = await response.arrayBuffer();
+            return await WebAssembly.compile(bytes).then(() => "wasm-loaded", (error) => { throw new Error(String(error)); });
+          })().then(() => { window[key] = "done"; }, (error) => { window[key] = "error:" + String(error); });
+          return \(Self.javascriptStringLiteral(pendingToken));
+        })();
+        """
+        let pollScript = """
+        (() => {
+          const key = \(Self.javascriptStringLiteral(stateKey));
+          const state = window[key];
+          if (state === "pending") return state;
+          delete window[key];
+          return typeof state === "string" ? state : "error:WASM load state was lost";
         })();
         """
         let outcome: SandboxAuditOutcome
         do {
-            _ = try await evaluateScript(script)
+            // Evaluators that resolve the load themselves return anything but the token.
+            if try await evaluateScript(script) == pendingToken {
+                let deadline = ContinuousClock.now + .seconds(30)
+                while true {
+                    let state = try await evaluateScript(pollScript)
+                    if state == "done" { break }
+                    if state != "pending" {
+                        throw SandboxError.executionFailed(String(state.dropFirst("error:".count)))
+                    }
+                    guard ContinuousClock.now < deadline else {
+                        _ = try? await evaluateScript("delete window[\(Self.javascriptStringLiteral(stateKey))]; ''")
+                        throw SandboxError.timeout("WASM module load")
+                    }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+            }
             outcome = .allowed
         } catch {
             outcome = .error
