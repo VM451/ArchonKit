@@ -254,14 +254,32 @@ jobs:
           exit 1
 
       # The whole package suite is the required gate. No test target is
-      # skipped: ArchonAgentTests and ArchonConnectTests were previously
-      # excluded without a reproducible reason and now run with every other
-      # target. Any future skip must name a concrete, reproducible platform
-      # or model-runtime limitation and be recorded in VERIFICATION_REPORT.md.
+      # skipped. SwiftPM's `swift test` helper can hang before emitting test
+      # output for this multi-bundle package, so CI builds the bundles and
+      # executes each one directly with an independently reported timeout.
+      # Any future skip must name a concrete, reproducible platform or
+      # model-runtime limitation and be recorded in VERIFICATION_REPORT.md.
       - name: Run full Swift Testing suite
         id: tests
-        timeout-minutes: 30
-        run: swift test -j 2
+        timeout-minutes: 55
+        run: |
+          swift build --build-tests -j 2
+          python3 Tools/run-xctest-bundles.py --timeout 600 \
+            ArchonAgentTests \
+            ArchonAutomationTests \
+            ArchonComputerUseTests \
+            ArchonConnectTests \
+            ArchonContextTests \
+            ArchonCoreTests \
+            ArchonFullTests \
+            ArchonInferenceTests \
+            ArchonMemoryTests \
+            ArchonMemoryProximaTests \
+            ArchonModelsTests \
+            ArchonModelsUITests \
+            ArchonSandboxTests \
+            ArchonSearchTests \
+            ArchonVisionTests
 
       - name: Verify product dependency scope
         id: verify-scope
@@ -289,8 +307,8 @@ jobs:
           | **Xcode Toolchain** | ${{ steps.toolchain.outcome == 'success' && '✅ Ready' || '❌ Failed' }} | Xcode ${{ steps.toolchain.outputs.xcode_version }} (${{ steps.toolchain.outputs.xcode_build }}) |
           | **Apple v27 SDKs** | ${{ steps.toolchain.outcome == 'success' && '✅ Verified' || '❌ Missing' }} | macOS 27.0, iOS 27.0, visionOS 27.0 |
           | **Metal Toolchain** | ${{ steps.toolchain.outcome == 'success' && '✅ Ready' || '❌ Failed' }} | MLX Metal compiler installed |
-          | **Package Build** | ${{ steps.build.outcome == 'success' && '✅ Passed' || (steps.build.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | 13 products & executables (`-j 2`) |
-          | **Swift Testing Suite** | ${{ steps.tests.outcome == 'success' && '✅ Passed' || (steps.tests.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | Full `swift test`, no skipped targets |
+          | **Package Build** | ${{ steps.build.outcome == 'success' && '✅ Passed' || (steps.build.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | 15 libraries + 2 executables (`-j 2`) |
+          | **Swift Testing Suite** | ${{ steps.tests.outcome == 'success' && '✅ Passed' || (steps.tests.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | All 15 test bundles, direct `xctest`, no skipped targets |
           | **Product Scope & Licences** | ${{ steps.verify-scope.outcome == 'success' && steps.verify-licenses.outcome == 'success' && '✅ Passed' || '⚠️ Check logs' }} | Zero dependency leaks, audited licenses |
           | **Competitor Scorecard** | ${{ steps.verify-scorecard.outcome == 'success' && '✅ Passed' || '⚠️ Check logs' }} | Scorecard structure & links validated |
 
