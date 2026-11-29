@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import MCP
 @testable import ArchonConnect
 
 /// Verification coverage for ArchonConnect value types, schema validation,
@@ -488,4 +489,64 @@ struct VerificationModelTests {
             notificationsForwarded: []
         ))
     }
+    @Test("Conformance fake scenarios fail with their exact bound errors")
+    func fakeScenarioErrors() async throws {
+        let cycling = FakeMCPConformanceTransport(scenario: .cyclingCursors)
+        try await cycling.connect()
+        await #expect(throws: MCPTransportError.invalidResponse) { _ = try await cycling.listTools() }
+        let oversized = FakeMCPConformanceTransport(scenario: .oversizedCollection)
+        try await oversized.connect()
+        await #expect(throws: MCPTransportError.collectionTooLarge(maximumItems: 1_000)) { _ = try await oversized.listTools() }
+    }
+
+    @Test("Sampling maps audio blocks and embedded text/blob resources in tool results")
+    func samplingEmbeddedResources() async throws {
+        let transport = OfficialMCPTransport(endpoint: URL(string: "https://mcp.example.test/sampling-embedded")!, streaming: false)
+        let captured = LockedRequestBox()
+        await transport.setHostedCapabilities(MCPHostedCapabilities(sampling: { request in
+            captured.store(request)
+            return MCPSamplingResponse(model: "m", text: "ok")
+        }))
+        let params = MCP.CreateSamplingMessage.Parameters(
+            messages: [
+                MCP.Sampling.Message.assistant(.multiple([
+                    .audio(data: "YXVk", mimeType: "audio/wav"),
+                    .toolResult(MCP.Sampling.ToolResultContent(
+                        toolUseId: "u1",
+                        content: [
+                            .resource(resource: .text("body", uri: "file:///a.txt", mimeType: "text/plain"), annotations: nil, _meta: nil),
+                            .resource(resource: .binary(Data([0, 1, 2]), uri: "file:///b.bin"), annotations: nil, _meta: nil),
+                            .audio(data: "QQ==", mimeType: "audio/mp3")
+                        ]
+                    ))
+                ]))
+            ],
+            maxTokens: 8
+        )
+        let result = try await transport.handleSampling(params)
+        #expect(result.stopReason == nil)
+        let request = try #require(captured.load())
+        #expect(request.includeContext == nil)
+        #expect(request.modelHints.isEmpty)
+        #expect(request.messages.first?.content == [
+            .audio(data: "YXVk", mimeType: "audio/wav"),
+            .toolResult(
+                toolUseId: "u1",
+                blocks: [
+                    .embeddedResource(uri: "file:///a.txt", mimeType: "text/plain", text: "body", blob: nil),
+                    .embeddedResource(uri: "file:///b.bin", mimeType: nil, text: nil, blob: "AAEC"),
+                    .audio(data: "QQ==", mimeType: "audio/mp3")
+                ],
+                structured: nil,
+                isError: false
+            )
+        ])
+    }
+}
+
+private final class LockedRequestBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: MCPSamplingRequest?
+    func store(_ newValue: MCPSamplingRequest) { lock.lock(); value = newValue; lock.unlock() }
+    func load() -> MCPSamplingRequest? { lock.lock(); defer { lock.unlock() }; return value }
 }

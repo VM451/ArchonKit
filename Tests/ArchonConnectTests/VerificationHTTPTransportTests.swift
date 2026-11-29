@@ -461,7 +461,7 @@ struct VerificationHTTPTransportTests {
         defer { VerificationStubURLProtocol.reset(endpoint) }
         VerificationStubURLProtocol.script([customInitialize, .accepted], for: endpoint)
         let transport = MCPHTTPTransport(endpoint: endpoint, session: stubSession())
-        try await ArchonNetworkSecurity.withZeroCloud {
+        await ArchonNetworkSecurity.withZeroCloud {
             await expectError(ArchonNetworkPolicyError.zeroCloudViolation(provider: "MCP HTTP transport")) {
                 try await transport.connect()
             }
@@ -470,7 +470,7 @@ struct VerificationHTTPTransportTests {
 
         try await transport.connect()
         await transport.setAuthorizedToolNames(["s"])
-        try await ArchonNetworkSecurity.withZeroCloud {
+        await ArchonNetworkSecurity.withZeroCloud {
             await expectError(ArchonNetworkPolicyError.zeroCloudViolation(provider: "MCP HTTP stream")) {
                 _ = try await collect(transport.streamTool(name: "s", arguments: [:]))
             }
@@ -717,7 +717,7 @@ struct VerificationOfficialTransportTests {
         defer { VerificationStubURLProtocol.reset(endpoint) }
         VerificationStubURLProtocol.script([officialInitialize, .accepted], for: endpoint)
         let transport = transport(endpoint)
-        try await ArchonNetworkSecurity.withZeroCloud {
+        await ArchonNetworkSecurity.withZeroCloud {
             await expectError(ArchonNetworkPolicyError.zeroCloudViolation(provider: "MCP official SDK transport")) {
                 try await transport.connect()
             }
@@ -729,7 +729,7 @@ struct VerificationOfficialTransportTests {
         await transport.setAuthorizedToolNames(["x"])
         let afterConnect = VerificationStubURLProtocol.requests(for: endpoint).count
         let policyError = ArchonNetworkPolicyError.zeroCloudViolation(provider: "MCP official SDK transport")
-        try await ArchonNetworkSecurity.withZeroCloud {
+        await ArchonNetworkSecurity.withZeroCloud {
             await expectError(policyError) { _ = try await transport.listTools() }
             await expectError(policyError) { _ = try await transport.callTool(name: "x", arguments: [:]) }
             await expectError(policyError) { _ = try await transport.readResource(uri: "file:///a") }
