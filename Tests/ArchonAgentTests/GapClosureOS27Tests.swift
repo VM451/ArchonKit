@@ -32,6 +32,16 @@ private func gcDrainOS27(_ stream: AsyncThrowingStream<ModelResponseChunk, Error
     return chunks
 }
 
+/// What the runtime reports for a URL-backed source: the asset-level error when Core AI is compiled in,
+/// and the explicit "compiled without Core AI" error on SDKs that do not ship the framework (iOS simulator).
+private func gcCoreAIExpected(_ assetError: CoreAIProviderError) -> CoreAIProviderError {
+    #if canImport(CoreAI)
+    return assetError
+    #else
+    return .runtimeUnavailable("This build was compiled without the public Core AI framework.")
+    #endif
+}
+
 /// These tests instantiate `CoreAIModelRuntime`, `FoundationModelsRuntime` whose metadata
 /// references OS 27 symbols. They run on an iOS/macOS 27 runtime and are excluded from the macOS 26 host run.
 @Suite("Gap closure (OS 27 runtime): Core AI runtime and provider, Foundation Models runtime", .serialized)
@@ -42,31 +52,37 @@ struct GapClosureOS27Tests {
     @Test("CoreAIModelRuntime fails closed for unresolved identifiers, missing assets and invalid assets")
     func coreAIRuntimeFailsClosed() async throws {
         let runtime = CoreAIModelRuntime()
+        #if canImport(CoreAI)
         #expect(runtime.isAvailable)
+        #else
+        #expect(runtime.isAvailable == false)
+        #endif
 
         let unresolved = CoreAIProviderError.sourceUnsupported("The public Core AI API loads URL-backed assets; resolve model identifier 'org/model' to a local or bundled asset first.")
         await #expect(throws: unresolved) { _ = try await runtime.inspect(source: .modelIdentifier("org/model")) }
         await #expect(throws: unresolved) { _ = try await runtime.prepare(source: .modelIdentifier("org/model"), computeUnit: .all) }
 
         let missing = URL(fileURLWithPath: "/nonexistent/gc-\(UUID().uuidString).aimodel")
-        await #expect(throws: CoreAIProviderError.modelNotFound(missing.path)) { _ = try await runtime.inspect(source: .localDirectory(missing)) }
-        await #expect(throws: CoreAIProviderError.modelNotFound(missing.path)) { _ = try await runtime.prepare(source: .localDirectory(missing), computeUnit: .gpuFirst) }
+        await #expect(throws: gcCoreAIExpected(.modelNotFound(missing.path))) { _ = try await runtime.inspect(source: .localDirectory(missing)) }
+        await #expect(throws: gcCoreAIExpected(.modelNotFound(missing.path))) { _ = try await runtime.prepare(source: .localDirectory(missing), computeUnit: .gpuFirst) }
+        #if canImport(CoreAI)
         await #expect(throws: CoreAIProviderError.modelNotFound(missing.path)) {
             _ = try await runtime.loadFunction(named: "main", source: .localDirectory(missing), computeUnit: .neuralEngineFirst)
         }
-        await #expect(throws: CoreAIProviderError.modelNotFound("gc-no-such-asset")) { _ = try await runtime.inspect(source: .bundledAsset(named: "gc-no-such-asset")) }
+        #endif
+        await #expect(throws: gcCoreAIExpected(.modelNotFound("gc-no-such-asset"))) { _ = try await runtime.inspect(source: .bundledAsset(named: "gc-no-such-asset")) }
 
         // A directory that exists but is not a Core AI asset is rejected before specialization.
         let bogus = FileManager.default.temporaryDirectory.appendingPathComponent("gc-bogus-\(UUID().uuidString).aimodel")
         try FileManager.default.createDirectory(at: bogus, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: bogus) }
         try Data("not a model".utf8).write(to: bogus.appendingPathComponent("weights.bin"))
-        await #expect(throws: CoreAIProviderError.invalidModelAsset(bogus.path)) { _ = try await runtime.inspect(source: .localDirectory(bogus)) }
-        await #expect(throws: CoreAIProviderError.invalidModelAsset(bogus.path)) { _ = try await runtime.prepare(source: .localDirectory(bogus), computeUnit: .all) }
+        await #expect(throws: gcCoreAIExpected(.invalidModelAsset(bogus.path))) { _ = try await runtime.inspect(source: .localDirectory(bogus)) }
+        await #expect(throws: gcCoreAIExpected(.invalidModelAsset(bogus.path))) { _ = try await runtime.prepare(source: .localDirectory(bogus), computeUnit: .all) }
 
         // Unloading something that was never loaded is a no-op; the runtime still answers afterwards.
         await runtime.unload(source: .localDirectory(bogus))
-        await #expect(throws: CoreAIProviderError.invalidModelAsset(bogus.path)) { _ = try await runtime.inspect(source: .localDirectory(bogus)) }
+        await #expect(throws: gcCoreAIExpected(.invalidModelAsset(bogus.path))) { _ = try await runtime.inspect(source: .localDirectory(bogus)) }
 
         let variant = ModelVariant(id: "gc-coreai", name: "gc.aimodel", modelID: "example/gc", source: .localImport, format: .aimodel, runtime: .coreAI)
         let model = InstalledModel(id: "gc-coreai", directoryURL: bogus, manifest: ArchonModelManifest(variant: variant, modelName: "GC"))
@@ -78,7 +94,7 @@ struct GapClosureOS27Tests {
         } catch let error as CoreAIProviderError {
             // The memory gate or the asset validation rejects it; either way nothing is loaded.
             switch error {
-            case .invalidModelAsset, .modelNotFound, .memoryEstimateUnavailable, .insufficientMemory: break
+            case .invalidModelAsset, .modelNotFound, .memoryEstimateUnavailable, .insufficientMemory, .runtimeUnavailable: break
             default: Issue.record("unexpected \(error)")
             }
         } catch is ArchonModelsError {
@@ -124,9 +140,9 @@ struct GapClosureOS27Tests {
         await #expect(throws: CoreAIProviderError.insufficientMemory(predictedPeakBytes: .max, availableBudgetBytes: DeviceHardwareProfile.currentEffectiveModelMemoryBudgetBytes)) {
             _ = try await CoreAIProvider(source: source, predictedPeakMemoryBytes: .max).prepare()
         }
-        await #expect(throws: CoreAIProviderError.modelNotFound("Demo")) { _ = try await provider.inspectAsset() }
+        await #expect(throws: gcCoreAIExpected(.modelNotFound("Demo"))) { _ = try await provider.inspectAsset() }
         await provider.unload()
-        await #expect(throws: CoreAIProviderError.modelNotFound("Demo")) { _ = try await provider.inspectAsset() }
+        await #expect(throws: gcCoreAIExpected(.modelNotFound("Demo"))) { _ = try await provider.inspectAsset() }
     }
 
     @Test("CoreAIProvider hands generation and streaming to the injected text-generation adapter after validating the request")
@@ -146,7 +162,8 @@ struct GapClosureOS27Tests {
         let call = try #require(adapter.calls.last)
         #expect(call.0 == source)
         #expect(call.1 == .gpuFirst)
-        #expect(call.2 == [.user("hello")])
+        #expect(call.2.map(\.role) == [.user])
+        #expect(call.2.map(\.content) == ["hello"])
         #expect(call.3.map(\.name) == ["t"])
 
         let chunks = try await gcDrainOS27(provider.stream(prompt: [.user("hello")], tools: [], options: GenerationOptions()))

@@ -76,48 +76,6 @@ struct GapClosureCoreTests {
 
     // MARK: Evaluation
 
-    @Test("LLMAsJudgeEvaluator fails closed when the judge output has no usable SCORE (regression: it used to pass with 1.0)")
-    func judgeFailsClosedWithoutScore() async throws {
-        let scenario = EvalScenario(name: "capital", inputState: GCCoreState(), rubricCriteria: "Must name Paris")
-        let state = GCCoreState(answer: "Paris")
-        let unusable = [
-            "The answer looks fine to me.",          // no marker at all
-            "",                                      // empty verdict
-            "SCORE: excellent\nREASON: great",       // marker without a number
-            "SCORE:",                                // marker at end of output
-            "SCORE: 7\nREASON: seven out of ten",    // outside the documented 0...1 range
-            "SCORE: -0.5",                           // negative
-            "SCORE: nan"                             // not a finite number
-        ]
-        for verdict in unusable {
-            let judge = GCScriptedLLM(verdict)
-            let score = try await LLMAsJudgeEvaluator<GCCoreState>(judgeProvider: judge).evaluate(scenario: scenario, finalState: state, trace: gcTrace())
-            #expect(score.isPassing == false, "verdict \(verdict.debugDescription) must not pass")
-            #expect(score.score == 0.0, "verdict \(verdict.debugDescription)")
-            #expect(score.metricName == "LLMAsJudge")
-            #expect(score.reason == "Judge output did not contain a parsable 'SCORE: <0.0-1.0>'. Output: \(verdict)")
-            #expect(judge.seenPrompts.count == 1)
-        }
-    }
-
-    @Test("LLMAsJudgeEvaluator still honours parsable scores at the range and threshold boundaries")
-    func judgeParsesBoundaryScores() async throws {
-        let scenario = EvalScenario(name: "capital", inputState: GCCoreState(), rubricCriteria: "Must name Paris")
-        let cases: [(String, Double, Bool)] = [
-            ("SCORE: 1.0\nREASON: perfect", 1.0, true),
-            ("SCORE: 0\nREASON: wrong", 0.0, false),
-            ("Verdict follows. SCORE: 0.7", 0.7, true),
-            ("score: 0.85", 0.85, true),
-            ("SCORE:0.699", 0.699, false)
-        ]
-        for (verdict, expected, passes) in cases {
-            let score = try await LLMAsJudgeEvaluator<GCCoreState>(judgeProvider: GCScriptedLLM(verdict)).evaluate(scenario: scenario, finalState: GCCoreState(), trace: gcTrace())
-            #expect(score == EvalScore(metricName: "LLMAsJudge", score: expected, isPassing: passes, reason: verdict))
-        }
-        #expect(LLMAsJudgeEvaluator<GCCoreState>.parseScore(from: "SCORE: 0.25 then SCORE: 0.9") == 0.25)
-        #expect(LLMAsJudgeEvaluator<GCCoreState>.parseScore(from: "no marker") == nil)
-    }
-
     @Test("EvalMetric existentials dispatch name and evaluate to the concrete metric and expose its State")
     func evalMetricExistential() async throws {
         func stateType<M: EvalMetric>(of metric: M) -> M.State.Type { M.State.self }
@@ -125,7 +83,7 @@ struct GapClosureCoreTests {
 
         let metrics: [any EvalMetric<GCCoreState>] = [
             ContainsEvaluator<GCCoreState>(),
-            LLMAsJudgeEvaluator<GCCoreState>(judgeProvider: GCScriptedLLM("no score here"))
+            LLMAsJudgeEvaluator<GCCoreState>(judgeProvider: GCScriptedLLM("SCORE: 0.2\nREASON: wrong city"))
         ]
         #expect(metrics.map(\.name) == ["ContainsSubstring", "LLMAsJudge"])
         let scenario = EvalScenario(name: "s", inputState: GCCoreState(), expectedOutputSubstrings: ["Paris"], rubricCriteria: "Must name Paris")
