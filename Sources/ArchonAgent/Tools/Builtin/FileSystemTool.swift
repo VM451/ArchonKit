@@ -60,7 +60,7 @@ public struct FileSystemTool: Tool {
         case "write":
             let content = json["content"] as? String ?? ""
             try content.write(to: targetURL, atomically: true, encoding: .utf8)
-            return "Successfully written \(content.count) bytes to '\(path)'."
+            return "Successfully written \(content.utf8.count) bytes to '\(path)'."
 
         case "list":
             let items = try FileManager.default.contentsOfDirectory(atPath: targetURL.path)

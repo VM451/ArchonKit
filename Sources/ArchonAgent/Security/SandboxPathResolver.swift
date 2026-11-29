@@ -17,7 +17,9 @@ enum SandboxPathResolver {
             .resolvingSymlinksInPath()
         let parent = candidate.deletingLastPathComponent().resolvingSymlinksInPath()
 
-        guard contains(candidate, within: resolvedRoot), contains(parent, within: resolvedRoot) else {
+        // The root itself (e.g. ".") is a valid target; its parent is outside the sandbox by definition.
+        let isRoot = candidate.path == resolvedRoot.path
+        guard contains(candidate, within: resolvedRoot), isRoot || contains(parent, within: resolvedRoot) else {
             throw GraphError.toolExecutionFailed(
                 toolName: "fileSystem",
                 errorDescription: "Path escapes the configured sandbox root."
