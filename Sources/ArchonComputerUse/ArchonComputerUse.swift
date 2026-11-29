@@ -184,6 +184,15 @@ public struct ComputerUseExecutionLimits: Codable, Equatable, Sendable {
         self.maximumElementsPerSnapshot = max(maximumElementsPerSnapshot, 1)
     }
 
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            maximumActionsPerSession: try container.decode(Int.self, forKey: .maximumActionsPerSession),
+            maximumActionIDLength: try container.decode(Int.self, forKey: .maximumActionIDLength),
+            maximumElementsPerSnapshot: try container.decode(Int.self, forKey: .maximumElementsPerSnapshot)
+        )
+    }
+
     public static let `default` = ComputerUseExecutionLimits()
 
     /// Fail-closed action-ID validation: non-empty, bounded length, and drawn
@@ -310,19 +319,17 @@ public actor ComputerUseController {
 
     public func observe() async throws -> SemanticSnapshot {
         guard let observationProvider else { throw ComputerUseError.observationUnavailable }
-        state = .observing
-        do {
-            let snapshot = try await observationProvider.captureSnapshot()
-            guard snapshot.elements.count <= limits.maximumElementsPerSnapshot else {
-                throw ComputerUseError.limitsExceeded("snapshot.\(snapshot.screenID)")
-            }
-            lastSnapshot = snapshot
-            if state == .observing { state = .idle }
-            return snapshot
-        } catch {
-            if state == .observing { state = .idle }
-            throw error
+        // Only an idle session transitions through `.observing`; observing
+        // must never clear `.stopped`/`.paused` or clobber `.executing`.
+        let entersObserving = state == .idle
+        if entersObserving { state = .observing }
+        defer { if entersObserving, state == .observing { state = .idle } }
+        let snapshot = try await observationProvider.captureSnapshot()
+        guard snapshot.elements.count <= limits.maximumElementsPerSnapshot else {
+            throw ComputerUseError.limitsExceeded("snapshot.\(snapshot.screenID)")
         }
+        lastSnapshot = snapshot
+        return snapshot
     }
 
     public func execute(actionID: String) async throws -> SemanticActionResult {
@@ -332,7 +339,9 @@ public actor ComputerUseController {
             throw ComputerUseError.limitsExceeded(actionID)
         }
         guard let action = actions[actionID] else { throw ComputerUseError.actionNotFound(actionID) }
-        guard let approval = await permissionPolicy.approval(for: action.risk, action: action), approval.isValid() else {
+        guard let approval = await permissionPolicy.approval(for: action.risk, action: action),
+              approval.actionID == action.id,
+              approval.isValid() else {
             await auditSink.record(ArchonAuditEvent(
                 category: "computer-use",
                 action: actionID,
@@ -345,6 +354,8 @@ public actor ComputerUseController {
         guard currentExecutionID == nil else { throw ComputerUseError.actionCancelled(actionID) }
         let executionID = UUID()
         currentExecutionID = executionID
+        // A fresh execution supersedes an earlier pause.
+        if state == .paused { state = .idle }
         defer {
             // `stop()` and `pause()` can run while this actor is suspended.
             // Only the still-current execution may clear its bookkeeping or
@@ -395,14 +406,14 @@ public actor ComputerUseController {
             } catch {
                 throw ComputerUseError.verificationFailed(actionID)
             }
-            guard currentExecutionID == executionID, state == .idle else {
+            guard currentExecutionID == executionID, state == .executing else {
                 throw ComputerUseError.actionCancelled(actionID)
             }
         }
         if let verify = action.verify, !(await verify(result, postActionSnapshot)) {
             throw ComputerUseError.verificationFailed(actionID)
         }
-        guard currentExecutionID == executionID else {
+        guard currentExecutionID == executionID, state == .executing else {
             throw ComputerUseError.actionCancelled(actionID)
         }
         guard approval.isValid() else {
