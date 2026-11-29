@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="520" height="128" viewBox="0 0 520 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonModels product logo</title>
+  <desc id="desc">A geometric model-artifact cube representing catalogs, manifests, downloads, and model lifecycle management.</desc>
+
+  <rect x="2" y="12" width="516" height="104" rx="28" fill="#0C0E12" stroke="#262C36" stroke-width="2"/>
+  <g id="product-mark" transform="translate(15 22) scale(0.65625)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+
+    <path d="M64 30 94 46 94 82 64 98 34 82 34 46Z" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M64 30 94 46 64 62 34 46Z" fill="#6AA7FF"/>
+    <path d="M34 46 64 62 94 46M64 62v36" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="112" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="31" font-weight="650" fill="#F2EFE6">ArchonModels</text>
+  <circle cx="490" cy="64" r="5" fill="#6AA7FF"/>
+</svg>
