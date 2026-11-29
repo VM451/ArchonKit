@@ -21,6 +21,13 @@ public final class OllamaProvider: LLMProvider, @unchecked Sendable {
         self.urlSession = urlSession
     }
 
+    /// Resolves a server base URL such as `http://localhost:11434` to its
+    /// `/api/chat` endpoint. URLs that already carry a path are used as given.
+    static func chatEndpoint(forServer url: URL) -> URL {
+        guard url.path.isEmpty || url.path == "/" else { return url }
+        return url.appendingPathComponent("api/chat")
+    }
+
     public func generate(
         prompt: [ChatMessage],
         tools: [ToolDefinition],
@@ -41,7 +48,7 @@ public final class OllamaProvider: LLMProvider, @unchecked Sendable {
                     "function": [
                         "name": t.name,
                         "description": t.description,
-                        "parameters": t.parametersJSONSchema
+                        "parameters": OpenAIProvider.jsonCompatible(t.parametersJSONSchema)
                     ]
                 ]
             }
@@ -64,7 +71,7 @@ public final class OllamaProvider: LLMProvider, @unchecked Sendable {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw GraphError.toolExecutionFailed(
                 toolName: "Ollama",
-                errorDescription: "The provider returned HTTP status (httpResponse.statusCode)."
+                errorDescription: "The provider returned HTTP status \(httpResponse.statusCode)."
             )
         }
 

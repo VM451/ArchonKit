@@ -149,6 +149,7 @@ public actor CoreAIModelRuntime {
         source: CoreAIModelSource,
         computeUnit: CoreAIComputeUnit
     ) async throws -> CoreAIModelInspection {
+        try Self.rejectUnresolvedIdentifier(source)
         #if canImport(CoreAI)
         guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else {
             throw CoreAIProviderError.runtimeUnavailable("Core AI requires iOS 27, macOS 27, or visionOS 27.")

@@ -278,7 +278,9 @@ let package = Package(
             dependencies: [
                 "ArchonAgent",
                 "ArchonModels",
-                .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax")
+                .target(name: "ArchonAgentMacros", condition: .when(platforms: [.macOS])),
+                .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax")
             ],
             path: "Tests/ArchonAgentTests",
             swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
