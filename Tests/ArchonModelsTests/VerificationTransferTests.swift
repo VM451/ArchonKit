@@ -308,7 +308,7 @@ struct VerificationTransferTests {
         #expect(KeychainModelTokenStore().accessGroup == nil)
         #expect(KeychainModelTokenStore(accessGroup: "group.test").accessGroup == "group.test")
 
-        let store = KeychainModelTokenStore()
+        let store: any ModelTokenStore = KeychainModelTokenStore()
         let service = "com.archon.tests.verify.\(UUID().uuidString)"
         #expect(await store.token(for: service) == nil)
         do {
@@ -341,5 +341,66 @@ struct VerificationTransferTests {
         #expect(HuggingFaceCatalog(baseURL: base, tokenStore: nil).baseURL == base)
         #expect(CoreAIModelZooCatalog.defaultIndexEndpoint.absoluteString
             == "https://raw.githubusercontent.com/john-rocky/coreai-model-zoo/main/models/index.json")
+    }
+
+    @Test("Download manager rejects operations on variants it has never seen")
+    func downloadManagerUnknownVariant() async throws {
+        let root = transferRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = ModelDownloadManager(tokenStore: nil)
+        let library = ModelLibrary(rootURL: root.appendingPathComponent("library"))
+        let coordinator = transferCoordinator(root: root.appendingPathComponent("library"))
+        let unknown = ArchonModelsError.invalidModelIdentifier("ghost")
+
+        #expect(await manager.isDownloading(variantID: "ghost") == false)
+        await manager.pause(variantID: "ghost")
+        await manager.cancel(variantID: "ghost")
+        #expect(await manager.isDownloading(variantID: "ghost") == false)
+
+        await #expect(throws: unknown) { _ = try await manager.resume(variantID: "ghost", into: library) }
+        await #expect(throws: unknown) { _ = try await manager.retry(variantID: "ghost", into: library) }
+        await #expect(throws: unknown) { _ = try await manager.redownload(variantID: "ghost", into: library) }
+        await #expect(throws: unknown) {
+            _ = try await manager.resumeInBackground(variantID: "ghost", into: library, using: coordinator)
+        }
+
+        // Update candidates without a variant, or for a model that is not installed, are unavailable.
+        let noVariant = ModelUpdateCandidate(
+            id: "c", installedModelID: "ghost", sourceRepository: "org/repo", currentRevision: "a", availableRevision: "b"
+        )
+        await #expect(throws: ArchonModelsError.updateUnavailable("org/repo")) {
+            _ = try await manager.update(noVariant, into: library)
+        }
+        let variant = ModelVariant(id: "v", name: "V", modelID: "org/repo", source: .huggingFace, format: .mlx, runtime: .mlx)
+        let notInstalled = ModelUpdateCandidate(
+            id: "c", installedModelID: "ghost", sourceRepository: "org/repo",
+            currentRevision: "a", availableRevision: "b", variant: variant
+        )
+        #expect(notInstalled.variant == variant)
+        await #expect(throws: ArchonModelsError.updateUnavailable("ghost")) {
+            _ = try await manager.update(notInstalled, into: library)
+        }
+        #expect(try await library.installedModels().isEmpty)
+    }
+
+    @Test("Manifest withArtifactPath replaces only the artifact path")
+    func manifestWithArtifactPath() {
+        let manifest = ArchonModelManifest(
+            modelID: "org/m", modelName: "M", family: "fam", runtime: .mlx, format: .mlx,
+            artifactPath: "old.mlx", modelSizeBytes: 5, isExperimental: true
+        )
+        let moved = manifest.withArtifactPath("new.mlx")
+        #expect(moved.artifactPath == "new.mlx")
+        #expect(moved.withArtifactPath("old.mlx") == manifest)
+        #expect(manifest.withArtifactPath(nil).artifactPath == nil)
+        #expect(manifest.artifactPath == "old.mlx")
+    }
+
+    @Test("Prep recipe index publishes exactly the tuned families")
+    func prepRecipeKnownFamilies() {
+        #expect(ModelPrepRecipeIndex.knownFamilies == [
+            "bert", "deepseek", "falcon", "gemma", "granite", "llama",
+            "mistral", "parakeet", "phi", "qwen", "t5", "whisper"
+        ])
     }
 }

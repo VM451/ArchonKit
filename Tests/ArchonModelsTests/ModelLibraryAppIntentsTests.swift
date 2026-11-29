@@ -156,4 +156,21 @@ struct ModelLibraryAppIntentsTests {
         #expect(DeleteInstalledModelEntityIntent().model.id == "")
         #expect(DeleteInstalledModelEntityIntent(model: entity).model.id == "id")
     }
+
+    @Test("Intent and entity metadata shown in Shortcuts is stable")
+    func intentMetadata() {
+        #expect(ListInstalledModelsIntent.title.key == "List Installed MLX Models")
+        #expect(DeleteInstalledModelEntityIntent.title.key == "Delete Selected MLX Model")
+        #expect(ModelLibraryStorageIntent.title.key == "Check MLX Model Storage")
+        #expect(DeleteInstalledModelIntent.title.key == "Delete Installed MLX Model")
+        #expect(InstalledModelEntity.typeDisplayRepresentation.name.key == "Installed MLX Model")
+        #expect(type(of: InstalledModelEntity.defaultQuery) == InstalledModelEntityQuery.self)
+
+        let full = InstalledModelEntity(id: "id", displayName: "Name", runtime: "mlx", format: "gguf").displayRepresentation
+        #expect(String(localized: full.title) == "Name")
+        #expect(full.subtitle.map { String(localized: $0) } == "mlx · gguf")
+        let partial = InstalledModelEntity(id: "id", displayName: "Name", runtime: "", format: "mlx").displayRepresentation
+        #expect(partial.subtitle.map { String(localized: $0) } == "mlx")
+        #expect(InstalledModelEntity(id: "id").displayRepresentation.subtitle == nil)
+    }
 }
