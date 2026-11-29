@@ -54,16 +54,24 @@ public final class SandboxURLSchemeHandler: NSObject, WKURLSchemeHandler, @unche
         
         // Check for virtual file in workspace
         guard let file = currentWorkspace.file(at: path) else {
-            let notFoundHTML = """
+            // The path is page-controlled: escape it and apply the host CSP so a
+            // crafted sandbox:// URL cannot inject markup into the sandbox origin.
+            let escapedPath = path
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+            let notFoundTemplate = """
             <!DOCTYPE html>
             <html>
             <head><title>404 Not Found</title></head>
             <body style="font-family: -apple-system; padding: 20px; text-align: center;">
                 <h2>404 Not Found</h2>
-                <p>Virtual file <code>\(path)</code> not found in SandboxWorkspace.</p>
+                <p>Virtual file <code>\(escapedPath)</code> not found in SandboxWorkspace.</p>
             </body>
             </html>
             """
+            let notFoundHTML = SandboxCSPBuilder.injectCSP(into: notFoundTemplate, configuration: configuration)
             let notFoundData = Data(notFoundHTML.utf8)
             let response = HTTPURLResponse(
                 url: url,
