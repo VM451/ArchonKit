@@ -97,13 +97,13 @@ public actor AutomationScheduler {
 
     public func resumeJob(id: String) async throws {
         try await ensureLoaded()
-        guard var job = jobs[id] else { return }
-        job.status = .active
-        if job.nextRunAt == nil {
-            job.nextRunAt = initialNextRun(for: job.trigger)
-        }
-        job.updatedAt = Date()
         try await withJobMutationLock {
+            guard var job = jobs[id] else { return }
+            job.status = .active
+            if job.nextRunAt == nil {
+                job.nextRunAt = initialNextRun(for: job.trigger)
+            }
+            job.updatedAt = Date()
             var prospective = jobs
             prospective[id] = job
             try await persistJobs(prospective)
@@ -179,11 +179,15 @@ public actor AutomationScheduler {
             guard var current = jobs[job.id] else { continue }
 
             if current.triggerState[key] == nil {
-                current.triggerState[key] = timestamp
-                current.updatedAt = now
                 try? await withJobMutationLock {
+                    guard var latest = jobs[job.id],
+                          latest.status == .active,
+                          latest.trigger == job.trigger,
+                          latest.triggerState[key] == nil else { return }
+                    latest.triggerState[key] = timestamp
+                    latest.updatedAt = now
                     var prospective = jobs
-                    prospective[current.id] = current
+                    prospective[latest.id] = latest
                     try await persistJobs(prospective)
                 }
                 continue
@@ -313,11 +317,11 @@ public actor AutomationScheduler {
 
     private func setStatus(_ status: AutomationJobStatus, jobID: String) async throws {
         try await ensureLoaded()
-        guard var job = jobs[jobID] else { return }
-        job.status = status
-        job.updatedAt = Date()
-        if status == .cancelled { job.nextRunAt = nil }
         try await withJobMutationLock {
+            guard var job = jobs[jobID] else { return }
+            job.status = status
+            job.updatedAt = Date()
+            if status == .cancelled { job.nextRunAt = nil }
             var prospective = jobs
             prospective[jobID] = job
             try await persistJobs(prospective)
