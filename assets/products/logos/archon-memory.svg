@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="520" height="128" viewBox="0 0 520 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonMemory product logo</title>
+  <desc id="desc">A durable store mark representing persistent facts, memory graphs, retrieval, and rebuildable local indexes.</desc>
+
+  <rect x="2" y="12" width="516" height="104" rx="28" fill="#0C0E12" stroke="#262C36" stroke-width="2"/>
+  <g id="product-mark" transform="translate(15 22) scale(0.65625)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+
+    <ellipse cx="64" cy="40" rx="28" ry="12" fill="#8CCB6B"/>
+    <path d="M36 40v36c0 7 13 12 28 12s28-5 28-12V40" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <path d="M36 63c0 7 13 12 28 12s28-5 28-12" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <text x="112" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="31" font-weight="650" fill="#F2EFE6">ArchonMemory</text>
+  <circle cx="490" cy="64" r="5" fill="#8CCB6B"/>
+</svg>
