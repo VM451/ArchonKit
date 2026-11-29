@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonInference product logo</title>
+  <desc id="desc">A local compute chip with a spark representing on-device inference selection and controlled model execution.</desc>
+
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+  <g id="product-mark">
+
+    <path d="M52 29v12M76 29v12M52 87v12M76 87v12M29 52h12M29 76h12M87 52h12M87 76h12" fill="none" stroke="#F2EFE6" stroke-width="6" stroke-linecap="round"/>
+    <rect x="41" y="41" width="46" height="46" rx="11" fill="none" stroke="#F2EFE6" stroke-width="7"/>
+    <path d="M67 50 56 66h10l-4 13 15-19H66z" fill="#B8D864"/>
+  </g>
+</svg>
