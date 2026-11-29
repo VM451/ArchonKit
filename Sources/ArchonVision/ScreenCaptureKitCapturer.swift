@@ -86,6 +86,7 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
             }
         } catch {
             state.withLock { current in
+                guard current.generation == startup.generation else { return }
                 current.stream = nil
                 current.running = false
             }
@@ -108,13 +109,25 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
         }
     }
 
+    private func yieldIfActive(
+        stream: SCStream,
+        _ yield: @Sendable (AsyncThrowingStream<VisionFrame, Error>.Continuation) -> Void
+    ) {
+        state.withLock { current in
+            guard current.running, current.stream === stream else { return }
+            yield(framesContinuation)
+        }
+    }
+
     public func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
         let bitmap = NSBitmapImageRep(ciImage: CIImage(cvPixelBuffer: pixelBuffer))
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
-            framesContinuation.yield(with: .failure(ScreenCaptureError.frameEncodingFailed))
+            yieldIfActive(stream: stream) { continuation in
+                continuation.yield(with: .failure(ScreenCaptureError.frameEncodingFailed))
+            }
             return
         }
         do {
@@ -125,9 +138,13 @@ public final class ScreenCaptureKitFrameCapturer: NSObject, SCStreamOutput, @unc
                 pixelWidth: width,
                 pixelHeight: height
             ).validated()
-            framesContinuation.yield(frame)
+            yieldIfActive(stream: stream) { continuation in
+                continuation.yield(frame)
+            }
         } catch {
-            framesContinuation.yield(with: .failure(error))
+            yieldIfActive(stream: stream) { continuation in
+                continuation.yield(with: .failure(error))
+            }
         }
     }
 }
