@@ -403,4 +403,54 @@ struct VerificationTransferTests {
             "mistral", "parakeet", "phi", "qwen", "t5", "whisper"
         ])
     }
+
+    @Test("Prep recipe validation errors name each structural defect")
+    func prepRecipeValidationErrors() {
+        let valid = ModelPrepRecipe(sourceFormats: [.gguf], targetRuntime: .mlx, steps: ["convert"], tooling: ["tool"])
+        #expect(valid.validationErrors.isEmpty)
+        #expect(valid.isValid)
+        let invalid = ModelPrepRecipe(sourceFormats: [], targetRuntime: .remote, steps: [], tooling: ["tool"])
+        #expect(invalid.validationErrors.contains("sourceFormats must contain at least one raw source format."))
+        #expect(invalid.validationErrors.contains("targetRuntime must be mlx or coreAI."))
+        #expect(invalid.validationErrors.count >= 3)
+        let runnable = ModelPrepRecipe(sourceFormats: [.mlx], targetRuntime: .mlx, steps: ["s"], tooling: ["t"])
+        #expect(runnable.validationErrors == ["mlx is directly runnable and must not appear in a preparation recipe."])
+    }
+
+    @Test("Remaining stored configuration and reserved enum cases keep their contract")
+    func remainingStoredProperties() throws {
+        let endpoint = try #require(URL(string: "https://catalog.example.test/models.json"))
+        let remote = RemoteModelCatalog(id: "remote", endpoint: endpoint)
+        #expect(remote.id == "remote")
+        #expect(remote.endpoint == endpoint)
+
+        let inspection = ModelArtifactInspection(format: .gguf, runtime: .unknown, modelName: "raw", modelSizeBytes: 12)
+        #expect(inspection.modelSizeBytes == 12)
+        #expect(ModelArtifactInspection(format: .gguf, runtime: .unknown, modelName: "raw").modelSizeBytes == nil)
+        #expect(try JSONDecoder().decode(ModelArtifactInspection.self, from: JSONEncoder().encode(inspection)) == inspection)
+
+        let manifest = ArchonModelManifest(
+            modelID: "m", modelName: "M", runtime: .mlx, format: .mlx, modelSizeBytes: 34, platforms: [.iOS, .visionOS]
+        )
+        #expect(manifest.modelSizeBytes == 34)
+        #expect(manifest.platforms == [.iOS, .visionOS])
+
+        // Reserved cases that the SDK never produces itself but persists by raw value.
+        #expect(ModelCompatibilityStatus.iOSCompatible.rawValue == "iOSCompatible")
+        #expect(ModelCompatibilityStatus(rawValue: "iOSCompatible") == .iOSCompatible)
+        #expect(ModelCompatibility(status: .iOSCompatible, fit: .goodFit).canLoad == false)
+        #expect(ManagedModelState.installed.rawValue == "installed")
+        #expect(ManagedModelState(rawValue: "installed") == .installed)
+    }
+
+    @Test("Hugging Face catalog keeps the injected HTTP client")
+    func huggingFaceSession() {
+        final class Client: ModelHTTPClient, @unchecked Sendable {
+            func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+                throw ArchonModelsError.invalidResponse
+            }
+        }
+        let client = Client()
+        #expect(HuggingFaceCatalog(session: client, tokenStore: nil).session as? Client === client)
+    }
 }
