@@ -68,6 +68,7 @@ public actor SearXNGClient: Sendable {
 
     /// Verifies availability of the SearXNG endpoint via health check or root status.
     public func checkHealth() async -> Bool {
+        guard (try? ensureNetworkAllowed()) != nil else { return false }
         guard let healthURL = URL(string: "healthz", relativeTo: endpoint)?.absoluteURL else {
             return false
         }

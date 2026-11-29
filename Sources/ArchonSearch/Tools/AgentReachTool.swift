@@ -143,7 +143,7 @@ public struct AgentReachTool: Tool, Sendable {
                 lines.append(item.text)
             }
             if !item.comments.isEmpty {
-                let topComments = item.comments.prefix(10).map { comment in
+                let topComments = item.comments.prefix(10).map { comment -> String in
                     let who = comment.author ?? "anonymous"
                     return "- \(who): \(comment.text)"
                 }.joined(separator: "\n")

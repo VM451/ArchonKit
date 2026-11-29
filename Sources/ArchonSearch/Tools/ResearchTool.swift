@@ -62,7 +62,10 @@ public struct ResearchTool: Tool, Sendable {
 
     /// Primary structured execution entry point.
     public func execute(topic: String, maxRounds: Int? = nil, maxDocuments: Int? = nil) async throws -> String {
-        let report = try await coordinator.research(topic: topic)
+        var options = coordinator.options
+        if let maxRounds { options.maxRounds = max(1, min(maxRounds, 10)) }
+        if let maxDocuments { options.maxDocuments = max(1, min(maxDocuments, 50)) }
+        let report = try await coordinator.research(topic: topic, options: options)
         var lines: [String] = [
             "# Research Report: \(report.query)", "", "## Summary", report.summary, "", "## Key Findings"
         ]

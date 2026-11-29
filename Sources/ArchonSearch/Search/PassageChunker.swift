@@ -146,11 +146,12 @@ public struct PassageChunker: Sendable {
     }
 
     private func splitLongPassage(_ text: String) -> [String] {
-        guard text.count > maxCharsPerPassage else { return [text] }
+        let limit = max(1, maxCharsPerPassage)
+        guard text.count > limit else { return [text] }
         var pieces: [String] = []
         var rest = text
-        while rest.count > maxCharsPerPassage {
-            let idx = rest.index(rest.startIndex, offsetBy: maxCharsPerPassage)
+        while rest.count > limit {
+            let idx = rest.index(rest.startIndex, offsetBy: limit)
             let window = rest[..<idx]
             if let sentenceEnd = window.lastIndex(where: { ".!?".contains($0) }) {
                 let cut = rest.index(after: sentenceEnd)

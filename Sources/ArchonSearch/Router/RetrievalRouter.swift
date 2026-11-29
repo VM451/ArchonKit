@@ -84,7 +84,7 @@ public actor RetrievalRouter: Sendable {
                 if result.ok, let first = result.items.first, !first.text.isEmpty {
                     var text = first.text
                     if !first.comments.isEmpty {
-                        let commentsText = first.comments.prefix(15).map { comment in
+                        let commentsText = first.comments.prefix(15).map { comment -> String in
                             let author = comment.author ?? "anonymous"
                             return "- \(author): \(comment.text)"
                         }.joined(separator: "\n")

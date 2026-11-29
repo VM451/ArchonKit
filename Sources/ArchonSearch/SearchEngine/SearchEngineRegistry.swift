@@ -44,6 +44,7 @@ public actor SearchEngineRegistry: Sendable {
     }
 
     public static func dedupe(_ results: [SearchResult], limit: Int) -> [SearchResult] {
+        guard limit > 0 else { return [] }
         var seen = Set<String>()
         var out: [SearchResult] = []
         for result in results {
