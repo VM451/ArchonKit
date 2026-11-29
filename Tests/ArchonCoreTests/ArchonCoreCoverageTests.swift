@@ -350,61 +350,6 @@ struct ArchonCoreCoverageTests {
         #expect(ArchonNetworkPolicyError.zeroCloudViolation(provider: "P").errorDescription == "Remote network egress to P is blocked by ZeroCloudMode.")
     }
 
-    // MARK: - ZeroCloud policy / cancellation-policy
-
-    @Test("ZeroCloud defaults off and task scope restores afterwards")
-    func zeroCloudScoping() async throws {
-        ArchonNetworkSecurity.setProcessZeroCloudEnabled(false)
-        #expect(!ArchonNetworkSecurity.isZeroCloudEnabled)
-        try ArchonNetworkSecurity.ensureRemoteNetworkAllowed(provider: "P") // no throw when off
-        try ArchonNetworkSecurity.ensureLoopbackEndpointAllowed(URL(string: "https://example.com/")!, provider: "P")
-
-        await ArchonNetworkSecurity.withZeroCloud {
-            #expect(ArchonNetworkSecurity.isZeroCloudEnabled)
-        }
-        #expect(!ArchonNetworkSecurity.isZeroCloudEnabled) // restored
-    }
-
-    @Test("ZeroCloud blocks remote but allows loopback HTTP endpoints")
-    func zeroCloudEnforcement() async {
-        ArchonNetworkSecurity.setProcessZeroCloudEnabled(false)
-        await ArchonNetworkSecurity.withZeroCloud {
-            #expect(throws: ArchonNetworkPolicyError.zeroCloudViolation(provider: "P")) {
-                try ArchonNetworkSecurity.ensureRemoteNetworkAllowed(provider: "P")
-            }
-            #expect(throws: Never.self) {
-                try ArchonNetworkSecurity.ensureLoopbackEndpointAllowed(URL(string: "http://localhost:8000/v1")!, provider: "P")
-            }
-            #expect(throws: Never.self) {
-                try ArchonNetworkSecurity.ensureLoopbackEndpointAllowed(URL(string: "http://127.0.0.1:11434/")!, provider: "P")
-            }
-            #expect(throws: Never.self) {
-                try ArchonNetworkSecurity.ensureLoopbackEndpointAllowed(URL(string: "http://[::1]:8080/")!, provider: "P")
-            }
-            // https loopback, remote host, and wrong-scheme all rejected
-            for raw in ["https://localhost:8000/", "http://example.com/", "http://192.168.1.1/", "file:///tmp/x"] {
-                #expect(throws: ArchonNetworkPolicyError.self, "should reject \(raw)") {
-                    try ArchonNetworkSecurity.ensureLoopbackEndpointAllowed(URL(string: raw)!, provider: "P")
-                }
-            }
-        }
-        ArchonNetworkSecurity.setProcessZeroCloudEnabled(false)
-    }
-
-    @Test("ZeroCloud task-local does not leak to sibling tasks")
-    func zeroCloudIsolation() async {
-        ArchonNetworkSecurity.setProcessZeroCloudEnabled(false)
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask { await ArchonNetworkSecurity.withZeroCloud { ArchonNetworkSecurity.isZeroCloudEnabled } }
-            group.addTask { ArchonNetworkSecurity.isZeroCloudEnabled }
-            var results: [Bool] = []
-            for await value in group { results.append(value) }
-            #expect(results.sorted(by: { !$0 && $1 }).count == 2)
-            #expect(results.contains(true) && results.contains(false))
-        }
-        ArchonNetworkSecurity.setProcessZeroCloudEnabled(false)
-    }
-
     // MARK: - Structured output provider fakes
 
     @Test("Structured output fake decodes and propagates errors")

@@ -62,6 +62,12 @@ public struct ArchonNetworkPolicy: Sendable, Equatable {
         if host.split(separator: ".").count == 1, Int(host) != nil {
             return true
         }
+        // Resolvers accept inet_aton shorthand (`127.1`, `0x7f000001`,
+        // `0x7f.0.0.1`, leading-zero octets) that maps to loopback/private
+        // addresses; fail closed on any numeric host that is not canonical.
+        if isNonCanonicalIPv4(host) {
+            return true
+        }
         let octets = host.split(separator: ".").compactMap { Int($0) }
         guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else { return false }
         switch (octets[0], octets[1]) {
@@ -72,6 +78,19 @@ public struct ArchonNetworkPolicy: Sendable, Equatable {
         default:
             return false
         }
+    }
+
+    private static func isNonCanonicalIPv4(_ host: String) -> Bool {
+        var parsed = in_addr()
+        guard host.withCString({ inet_aton($0, &parsed) }) == 1 else { return false }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        let isCanonical = labels.count == 4 && labels.allSatisfy { label in
+            !label.isEmpty
+                && label.allSatisfy(\.isASCIIDigit)
+                && (label == "0" || label.first != "0")
+                && (Int(label).map { (0...255).contains($0) } ?? false)
+        }
+        return !isCanonical
     }
 
     private static func isIPAddress(_ rawAddress: String) -> Bool {
@@ -105,6 +124,10 @@ public struct ArchonNetworkPolicy: Sendable, Equatable {
         }
         return false
     }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
 }
 
 public enum ArchonNetworkPolicyError: Error, LocalizedError, Equatable, Sendable {
