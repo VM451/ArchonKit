@@ -193,7 +193,10 @@ public actor SandboxEngine {
             let toolName = (jsonObject["toolName"] as? String) ?? ""
             let argsObject = jsonObject["arguments"] ?? [:]
             var argsJSON = "{}"
-            if let argsData = try? JSONSerialization.data(withJSONObject: argsObject),
+            // `.fragmentsAllowed` is required: page-controlled `arguments` may be a
+            // string/number/bool/null, and serializing a non-container without it
+            // raises an Objective-C exception that `try?` cannot catch.
+            if let argsData = try? JSONSerialization.data(withJSONObject: argsObject, options: [.fragmentsAllowed]),
                let str = String(data: argsData, encoding: .utf8) {
                 argsJSON = str
             }
