@@ -250,38 +250,37 @@ public actor AutomationScheduler {
             error: errorText
         )
 
-        guard var completed = jobs[actionJob.id], jobEpochs[actionJob.id] == epoch else {
-            try? await store.appendRun(run)
-            return
-        }
-
-        completed.lastRunAt = startedAt
-        completed.runCount += 1
-        completed.lastError = errorText
-        completed.updatedAt = finishedAt
-
-        if status == .cancelled {
-            completed.status = .active
-        } else {
-            completed.triggerState.merge(triggerStateUpdate) { _, new in new }
-            switch completed.trigger.kind {
-            case .once:
-                completed.nextRunAt = nil
-                completed.status = status == .succeeded ? .completed : .failed
-            case .repeating:
-                completed.status = .active
-                completed.nextRunAt = nextRepeatingDate(
-                    after: now,
-                    current: actionJob.nextRunAt,
-                    interval: completed.trigger.interval ?? 0
-                )
-            case .fileChanged, .externalEvent:
-                completed.status = .active
-            }
-        }
-
         do {
             try await withJobMutationLock {
+                guard var completed = jobs[actionJob.id], jobEpochs[actionJob.id] == epoch else {
+                    return
+                }
+
+                completed.lastRunAt = startedAt
+                completed.runCount += 1
+                completed.lastError = errorText
+                completed.updatedAt = finishedAt
+
+                if status == .cancelled {
+                    completed.status = .active
+                } else {
+                    completed.triggerState.merge(triggerStateUpdate) { _, new in new }
+                    switch completed.trigger.kind {
+                    case .once:
+                        completed.nextRunAt = nil
+                        completed.status = status == .succeeded ? .completed : .failed
+                    case .repeating:
+                        completed.status = .active
+                        completed.nextRunAt = nextRepeatingDate(
+                            after: now,
+                            current: actionJob.nextRunAt,
+                            interval: completed.trigger.interval ?? 0
+                        )
+                    case .fileChanged, .externalEvent:
+                        completed.status = .active
+                    }
+                }
+
                 var prospective = jobs
                 prospective[completed.id] = completed
                 try await persistJobs(prospective)
