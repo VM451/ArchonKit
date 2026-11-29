@@ -1,4 +1,3 @@
-import Compression
 import CoreGraphics
 import CoreText
 import Foundation
@@ -126,27 +125,23 @@ enum VisionTestFixtures {
     }
 
     private static func zlibCompress(_ input: Data) -> Data? {
-        let capacity = input.count + (input.count >> 12) + (input.count >> 14) + (input.count >> 25) + 64
-        var output = Data(count: capacity)
-        let compressedCount = output.withUnsafeMutableBytes { destination in
-            input.withUnsafeBytes { source in
-                guard let destinationAddress = destination.baseAddress,
-                      let sourceAddress = source.baseAddress else { return 0 }
-                return compression_encode_buffer(
-                    destinationAddress.assumingMemoryBound(to: UInt8.self),
-                    capacity,
-                    sourceAddress.assumingMemoryBound(to: UInt8.self),
-                    input.count,
-                    nil,
-                    COMPRESSION_ZLIB
-                )
-            }
-        }
-        guard compressedCount > 0 else { return nil }
-        var wrapped = Data([0x78, 0x9c])
-        wrapped.append(output.prefix(compressedCount))
-        appendBigEndian(adler32(input), to: &wrapped)
-        return wrapped
+        var output = Data([0x78, 0x01])
+        var offset = 0
+        repeat {
+            let blockCount = min(65_535, input.count - offset)
+            let isFinal = offset + blockCount == input.count
+            output.append(isFinal ? 1 : 0)
+            let length = UInt16(blockCount)
+            output.append(UInt8(length & 0xff))
+            output.append(UInt8(length >> 8))
+            let complement = ~length
+            output.append(UInt8(complement & 0xff))
+            output.append(UInt8(complement >> 8))
+            output.append(contentsOf: input[offset..<(offset + blockCount)])
+            offset += blockCount
+        } while offset < input.count
+        appendBigEndian(adler32(input), to: &output)
+        return output
     }
 
     private static func adler32(_ data: Data) -> UInt32 {

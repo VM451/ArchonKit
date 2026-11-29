@@ -1,4 +1,3 @@
-import Compression
 import CoreGraphics
 import CoreText
 import Foundation
@@ -63,26 +62,35 @@ private enum RenderFixtures {
             scanlines.append(0)
             scanlines.append(pixels.advanced(by: row * context.bytesPerRow).assumingMemoryBound(to: UInt8.self), count: rowCount)
         }
-        let capacity = scanlines.count + (scanlines.count >> 12) + (scanlines.count >> 14) + (scanlines.count >> 25) + 64
-        var compressedBuffer = Data(count: capacity)
-        let compressedCount = compressedBuffer.withUnsafeMutableBytes { destination in
-            scanlines.withUnsafeBytes { source in
-                compression_encode_buffer(destination.baseAddress!.assumingMemoryBound(to: UInt8.self), capacity, source.baseAddress!.assumingMemoryBound(to: UInt8.self), scanlines.count, nil, COMPRESSION_ZLIB)
-            }
-        }
-        guard compressedCount > 0 else { return nil }
         var png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
         var ihdr = Data()
         appendUInt32(UInt32(image.width), to: &ihdr)
         appendUInt32(UInt32(image.height), to: &ihdr)
         ihdr.append(contentsOf: [8, 6, 0, 0, 0])
         png.append(pngChunk("IHDR", ihdr))
-        var zlibStream = Data([0x78, 0x9c])
-        zlibStream.append(compressedBuffer.prefix(compressedCount))
-        appendUInt32(adler32(scanlines), to: &zlibStream)
-        png.append(pngChunk("IDAT", zlibStream))
+        png.append(pngChunk("IDAT", zlibStored(scanlines)))
         png.append(pngChunk("IEND", Data()))
         return png
+    }
+
+    private static func zlibStored(_ input: Data) -> Data {
+        var output = Data([0x78, 0x01])
+        var offset = 0
+        repeat {
+            let blockCount = min(65_535, input.count - offset)
+            let isFinal = offset + blockCount == input.count
+            output.append(isFinal ? 1 : 0)
+            let length = UInt16(blockCount)
+            output.append(UInt8(length & 0xff))
+            output.append(UInt8(length >> 8))
+            let complement = ~length
+            output.append(UInt8(complement & 0xff))
+            output.append(UInt8(complement >> 8))
+            output.append(contentsOf: input[offset..<(offset + blockCount)])
+            offset += blockCount
+        } while offset < input.count
+        appendUInt32(adler32(input), to: &output)
+        return output
     }
 
     private static func pngChunk(_ type: String, _ payload: Data) -> Data {
