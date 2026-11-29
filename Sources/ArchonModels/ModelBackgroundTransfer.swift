@@ -474,9 +474,11 @@ public actor ModelBackgroundTransferCoordinator {
         guard rootURL.isFileURL else {
             throw ModelBackgroundTransferError.invalidRequest("destination root must be a file URL")
         }
+        try FileManager.default.createDirectory(at: rootURL.standardizedFileURL, withIntermediateDirectories: true)
         let resolvedRoot = rootURL.standardizedFileURL.resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: resolvedRoot, withIntermediateDirectories: true)
-        if let destinationRootURL, destinationRootURL != resolvedRoot {
+        // Compare paths: URL equality also distinguishes the trailing slash
+        // that appears once the directory exists.
+        if let destinationRootURL, destinationRootURL.path != resolvedRoot.path {
             throw ModelBackgroundTransferError.invalidRequest("destination root cannot change after binding")
         }
         destinationRootURL = resolvedRoot

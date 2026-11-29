@@ -94,7 +94,8 @@ public struct ModelDownloadPolicy: Sendable, Equatable {
     /// Exponential backoff for the 1-based retry index after a failed file
     /// attempt, capped at `maximumBackoff`. Pure and deterministic for tests.
     public func backoffDelay(forRetryIndex retryIndex: Int) -> TimeInterval {
-        guard retryIndex >= 1 else { return 0 }
+        // A zero base stays zero; `0 * .infinity` would otherwise be NaN.
+        guard retryIndex >= 1, initialBackoff > 0 else { return 0 }
         let exponent = pow(2, Double(retryIndex - 1))
         return min(maximumBackoff, initialBackoff * exponent)
     }

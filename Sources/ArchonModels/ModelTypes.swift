@@ -705,6 +705,9 @@ public struct MLXModelCatalog: PaginatedModelCatalogProvider, Sendable {
             mlxRequest.includeVariants = true
             mlxRequest.offset = lastState.offset
             mlxRequest.continuationToken = lastState.token
+            // Ask only for what still fits: the continuation advances past
+            // everything the provider returns, so a surplus would be lost.
+            mlxRequest.limit = request.limit - models.count
 
             let page = try await paginatedProvider.searchPage(mlxRequest)
             models.append(contentsOf: page.models.compactMap {
@@ -779,7 +782,8 @@ public struct MLXModelCatalog: PaginatedModelCatalogProvider, Sendable {
         static func decode(_ value: String?) throws -> ContinuationState {
             guard let value else { return ContinuationState(offset: 0, token: nil) }
             guard let data = Data(base64Encoded: value),
-                  let state = try? JSONDecoder().decode(ContinuationState.self, from: data) else {
+                  let state = try? JSONDecoder().decode(ContinuationState.self, from: data),
+                  state.offset >= 0 else {
                 throw ArchonModelsError.invalidResponse
             }
             return state
@@ -947,6 +951,9 @@ public struct OfficialModelCatalog: PaginatedModelCatalogProvider, Sendable {
             mlxRequest.includeVariants = true
             mlxRequest.offset = lastState.offset
             mlxRequest.continuationToken = lastState.token
+            // Ask only for what still fits: the continuation advances past
+            // everything the provider returns, so a surplus would be lost.
+            mlxRequest.limit = request.limit - models.count
 
             let page = try await catalog.searchPage(mlxRequest)
             models.append(contentsOf: page.models.compactMap {
@@ -1056,7 +1063,8 @@ public struct OfficialModelCatalog: PaginatedModelCatalogProvider, Sendable {
         static func decode(_ value: String?) throws -> ContinuationState {
             guard let value else { return ContinuationState(offset: 0, token: nil) }
             guard let data = Data(base64Encoded: value),
-                  let state = try? JSONDecoder().decode(ContinuationState.self, from: data) else {
+                  let state = try? JSONDecoder().decode(ContinuationState.self, from: data),
+                  state.offset >= 0 else {
                 throw ArchonModelsError.invalidResponse
             }
             return state
@@ -1303,10 +1311,11 @@ public struct StaticModelCatalog: PaginatedModelCatalogProvider, Sendable {
                 )
             }
 
-        let page = Array(filteredModels.dropFirst(min(request.offset, filteredModels.count)).prefix(request.limit))
+        let offset = max(0, min(request.offset, filteredModels.count))
+        let page = Array(filteredModels.dropFirst(offset).prefix(request.limit))
         return ModelCatalogPage(
             models: page,
-            hasMore: request.offset + page.count < filteredModels.count
+            hasMore: offset + page.count < filteredModels.count
         )
     }
 }
@@ -1590,6 +1599,9 @@ public struct CompositeModelCatalog: PaginatedModelCatalogProvider, Sendable {
         while state.providerIndex < providers.count {
             let providerIndex = state.providerIndex
             let provider = providers[providerIndex]
+            // Ask only for what still fits: the stored offset advances past
+            // everything the provider returns, so a surplus would be lost.
+            let remaining = max(1, request.limit - results.count)
             let providerRequest = ModelSearchRequest(
                 query: request.query,
                 task: request.task,
@@ -1599,7 +1611,7 @@ public struct CompositeModelCatalog: PaginatedModelCatalogProvider, Sendable {
                 device: request.device,
                 offset: state.offsets[providerIndex],
                 continuationToken: state.continuationTokens[providerIndex],
-                limit: request.limit,
+                limit: remaining,
                 includeVariants: request.includeVariants
             )
             let page: ModelCatalogPage
@@ -1608,8 +1620,8 @@ public struct CompositeModelCatalog: PaginatedModelCatalogProvider, Sendable {
             } else {
                 let models = try await provider.search(providerRequest)
                 page = ModelCatalogPage(
-                    models: Array(models.prefix(request.limit)),
-                    hasMore: models.count >= request.limit
+                    models: Array(models.prefix(remaining)),
+                    hasMore: models.count >= remaining
                 )
             }
 
@@ -1660,6 +1672,7 @@ public struct CompositeModelCatalog: PaginatedModelCatalogProvider, Sendable {
               state.providerIndex >= 0,
               state.providerIndex <= providerCount,
               state.offsets.count == providerCount,
+              state.offsets.allSatisfy({ $0 >= 0 }),
               state.continuationTokens.count == providerCount else {
             throw ArchonModelsError.invalidResponse
         }
