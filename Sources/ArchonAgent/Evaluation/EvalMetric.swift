@@ -175,12 +175,12 @@ public struct LLMAsJudgeEvaluator<State: AgentState>: EvalMetric {
         let response = try await judgeProvider.generate(prompt: prompt)
         let text = response.text
 
-        var score = 1.0
-        var isPass = true
+        var score = 0.0
+        var isPass = false
         if let scoreRange = text.range(of: "SCORE:") {
             let after = text[scoreRange.upperBound...]
             let scanner = Scanner(string: String(after))
-            if let parsed = scanner.scanDouble() {
+            if let parsed = scanner.scanDouble(), (0...1).contains(parsed) {
                 score = parsed
                 isPass = parsed >= 0.7
             }

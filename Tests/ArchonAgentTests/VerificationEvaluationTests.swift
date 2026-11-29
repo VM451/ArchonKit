@@ -200,6 +200,11 @@ struct VerificationEvaluationTests {
         let low = try await LLMAsJudgeEvaluator<VEState>(judgeProvider: VEJudge(.success("SCORE: 0.69 REASON: weak"))).evaluate(scenario: rubricScenario, finalState: state, trace: veTrace())
         #expect(low.isPassing == false && low.score == 0.69)
 
+        for text in ["REASON: no score", "SCORE: not-a-number", "SCORE: 1.01", "SCORE: -0.1"] {
+            let invalid = try await LLMAsJudgeEvaluator<VEState>(judgeProvider: VEJudge(.success(text))).evaluate(scenario: rubricScenario, finalState: state, trace: veTrace())
+            #expect(invalid == EvalScore(metricName: "LLMAsJudge", score: 0, isPassing: false, reason: text))
+        }
+
         // Without a rubric the judge must not be consulted at all.
         let unused = VEJudge(.success("SCORE: 0.0"))
         for scenario in [EvalScenario(name: "s", inputState: VEState()), EvalScenario(name: "s", inputState: VEState(), rubricCriteria: "")] {

@@ -171,8 +171,10 @@ struct VisionFrameModelTests {
     @Test("validated() does not cross-check declared dimensions or MIME type against the bytes")
     func validatedIsMetadataOnly() throws {
         // Documented limitation: validation is a cheap bound check, not a decode.
-        _ = try frame(mimeType: "image/jpeg", data: VisionTestFixtures.tinyPNG, pixelWidth: 9999, pixelHeight: 1).validated()
-        _ = try frame(mimeType: "image/png", data: Data("not an image".utf8)).validated()
+        let mismatched = frame(mimeType: "image/jpeg", data: VisionTestFixtures.tinyPNG, pixelWidth: 9999, pixelHeight: 1)
+        #expect(try mismatched.validated() == mismatched)
+        let invalidBytes = frame(mimeType: "image/png", data: Data("not an image".utf8))
+        #expect(try invalidBytes.validated() == invalidBytes)
     }
 
     // MARK: Errors
@@ -207,7 +209,6 @@ struct VisionFrameModelTests {
             #expect(error.failureReason == nil)
             #expect(error.recoverySuggestion == nil)
             #expect(error.helpAnchor == nil)
-            #expect(error == error)
         }
         #expect(ScreenCaptureError.noDisplay != .alreadyStarted)
         #expect(ScreenCaptureError.notStarted != .frameEncodingFailed)

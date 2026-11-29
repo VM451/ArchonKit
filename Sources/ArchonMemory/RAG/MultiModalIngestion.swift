@@ -9,6 +9,31 @@ import CoreGraphics
 import ImageIO
 #endif
 
+private final class ResumeOnceContinuation<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+
+    init(_ continuation: CheckedContinuation<T, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: T) {
+        resume(with: .success(value))
+    }
+
+    func resume(throwing error: Error) {
+        resume(with: .failure(error))
+    }
+
+    private func resume(with result: Result<T, Error>) {
+        lock.lock()
+        let protectedContinuation = continuation
+        continuation = nil
+        lock.unlock()
+        protectedContinuation?.resume(with: result)
+    }
+}
+
 /// Protocol defining multimodal and OCR image/diagram ingestion for documents.
 public protocol MultiModalIngestionProvider: Sendable {
     func extractText(from imageData: Data) async throws -> String
@@ -69,53 +94,56 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
         }
 
         return try await withCheckedThrowingContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error = error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-
-                guard let observations = request.results as? [VNRecognizedTextObservation] else {
-                    continuation.resume(returning: "")
-                    return
-                }
-
-                let marker = "\n[output truncated]"
-                let contentLimit = max(0, DocumentInputLimits.maxBytes - marker.utf8.count)
-                var output = Data()
-                var truncated = false
-                for line in observations.compactMap({ $0.topCandidates(1).first?.string }) {
-                    let separator = output.isEmpty ? Data() : Data([10])
-                    let remaining = contentLimit - output.count - separator.count
-                    guard remaining > 0 else {
-                        truncated = true
-                        break
+            let resumeOnce = ResumeOnceContinuation(continuation)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest { request, error in
+                    if let error = error {
+                        resumeOnce.resume(throwing: error)
+                        return
                     }
 
-                    output.append(separator)
-                    let lineData = Data(line.utf8)
-                    if lineData.count <= remaining {
-                        output.append(lineData)
-                    } else {
-                        output.append(lineData.prefix(remaining))
-                        truncated = true
-                        break
+                    guard let observations = request.results as? [VNRecognizedTextObservation] else {
+                        resumeOnce.resume(returning: "")
+                        return
                     }
+
+                    let marker = "\n[output truncated]"
+                    let contentLimit = max(0, DocumentInputLimits.maxBytes - marker.utf8.count)
+                    var output = Data()
+                    var truncated = false
+                    for line in observations.compactMap({ $0.topCandidates(1).first?.string }) {
+                        let separator = output.isEmpty ? Data() : Data([10])
+                        let remaining = contentLimit - output.count - separator.count
+                        guard remaining > 0 else {
+                            truncated = true
+                            break
+                        }
+
+                        output.append(separator)
+                        let lineData = Data(line.utf8)
+                        if lineData.count <= remaining {
+                            output.append(lineData)
+                        } else {
+                            output.append(lineData.prefix(remaining))
+                            truncated = true
+                            break
+                        }
+                    }
+                    let result = String(decoding: output, as: UTF8.self)
+                    resumeOnce.resume(
+                        returning: truncated ? result + marker : result
+                    )
                 }
-                let result = String(decoding: output, as: UTF8.self)
-                continuation.resume(
-                    returning: truncated ? result + marker : result
-                )
-            }
 
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
 
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(throwing: error)
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                do {
+                    try handler.perform([request])
+                } catch {
+                    resumeOnce.resume(throwing: error)
+                }
             }
         }
         #else

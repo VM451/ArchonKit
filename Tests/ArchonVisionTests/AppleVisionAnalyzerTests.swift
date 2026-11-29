@@ -4,7 +4,7 @@ import Testing
 import UniformTypeIdentifiers
 import ArchonVision
 
-@Suite("ArchonVision AppleVisionAnalyzer")
+@Suite("ArchonVision AppleVisionAnalyzer", .serialized)
 struct AppleVisionAnalyzerTests {
     private func textFrame(_ lines: [String], type: UTType = .png, mimeType: String = "image/png", id: String = UUID().uuidString) throws -> VisionFrame {
         let image = VisionTestFixtures.renderText(lines)

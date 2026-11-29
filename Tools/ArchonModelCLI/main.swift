@@ -32,7 +32,7 @@ private struct Inspect: ParsableCommand {
 
     mutating func run() throws {
         let manifest = try readManifest(at: manifestPath)
-        print(try encodeJSON(manifest))
+        print(String(decoding: try encodeJSON(manifest), as: UTF8.self))
     }
 }
 
@@ -219,7 +219,7 @@ private struct Convert: ParsableCommand {
     @Option(name: .long, help: "Destination .aimodel bundle path. Defaults to the current directory.")
     var output: String?
 
-    @Option(name: .long, help: "Path to an Apple coreai-models checkout. Defaults to the current directory.")
+    @Option(name: .customLong("coreai-models"), help: "Path to an Apple coreai-models checkout. Defaults to the current directory.")
     var coreAIModels: String?
 
     @Option(name: .long, help: "Target export platform, for example macOS or iOS.")

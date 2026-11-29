@@ -450,7 +450,9 @@ struct VerificationHTTPTransportTests {
                 .accepted
             ], for: endpoint)
             let transport = MCPHTTPTransport(endpoint: endpoint, session: stubSession(), requestTimeout: timeout)
-            try await transport.connect()
+            await #expect(throws: Never.self) {
+                try await transport.connect()
+            }
             VerificationStubURLProtocol.reset(endpoint)
         }
     }

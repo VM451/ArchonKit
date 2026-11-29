@@ -224,7 +224,6 @@ struct VerificationCoreModelTests {
         for (error, description) in cases {
             #expect(error.description == description)
             #expect("\(error)" == description)
-            #expect(error == error)
         }
         #expect(Set(cases.map(\.1)).count == 15)
         #expect(SandboxError.timeout("a") != SandboxError.timeout("b"))
