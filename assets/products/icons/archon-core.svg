@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonCore product logo</title>
+  <desc id="desc">A nested square core mark representing ArchonKit&#x27;s shared foundation, policy layer, and capability primitives.</desc>
+
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+  <g id="product-mark">
+
+    <rect x="38" y="38" width="52" height="52" rx="13" fill="none" stroke="#F2EFE6" stroke-width="8"/>
+    <rect x="52" y="52" width="24" height="24" rx="7" fill="#E0A93E"/>
+  </g>
+</svg>
