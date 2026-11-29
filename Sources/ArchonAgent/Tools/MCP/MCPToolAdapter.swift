@@ -37,19 +37,29 @@ public struct MCPToolAdapter: Sendable {
     }
 
     /// Wraps an external MCP tool invocation closure as a native ArchonAgent Tool.
+    /// MCP output is untrusted external content because remote servers can
+    /// return prompt-injection text even when their schemas are valid.
     public static func fromMCP(
         schema: MCPToolSchema,
         executor: @escaping @Sendable (String) async throws -> String
     ) -> any Tool {
-        ClosureTool(
-            name: schema.name,
-            description: schema.description,
-            parametersSchema: schema.inputSchema,
-            handler: { argumentsJSON in
-                try schema.validate(argumentsJSON: argumentsJSON)
-                return try await executor(argumentsJSON)
-            }
-        )
+        MCPExternalTool(schema: schema, executor: executor)
+    }
+}
+
+private struct MCPExternalTool: Tool {
+    let schema: MCPToolSchema
+    let executor: @Sendable (String) async throws -> String
+
+    var definition: ToolDefinition {
+        ToolDefinition(name: schema.name, description: schema.description, parametersJSONSchema: schema.inputSchema)
+    }
+
+    var outputProvenance: MessageProvenance { .untrustedExternal }
+
+    func call(argumentsJSON: String) async throws -> String {
+        try schema.validate(argumentsJSON: argumentsJSON)
+        return try await executor(argumentsJSON)
     }
 }
 

@@ -165,3 +165,7 @@ public struct SandboxInspectDOMTool: Tool {
         return try await inspectHandler(format, maxTokens)
     }
 }
+
+public extension SandboxInspectDOMTool {
+    var outputProvenance: MessageProvenance { .untrustedExternal }
+}

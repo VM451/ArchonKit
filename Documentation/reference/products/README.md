@@ -16,6 +16,8 @@ comments and DocC catalog.
 | <img src="../../../assets/products/icons/archon-sandbox.svg" width="32" alt="ArchonSandbox logo"> | [ArchonSandbox](sandbox.md) |
 | <img src="../../../assets/products/icons/archon-connect.svg" width="32" alt="ArchonConnect logo"> | [ArchonConnect](connect.md) |
 | <img src="../../../assets/products/icons/archon-computer-use.svg" width="32" alt="ArchonComputerUse logo"> | [ArchonComputerUse](computer-use.md) |
+| <img src="../../../assets/products/icons/archon-vision.svg" width="32" alt="ArchonVision logo"> | [ArchonVision](vision.md) |
+| <img src="../../../assets/products/icons/archon-automation.svg" width="32" alt="ArchonAutomation logo"> | [ArchonAutomation](automation.md) |
 | <img src="../../../assets/products/icons/archon-models-ui.svg" width="32" alt="ArchonModelsUI logo"> | [ArchonModelsUI](models-ui.md) |
 | <img src="../../../assets/products/icons/archon-inference.svg" width="32" alt="ArchonInference logo"> | [ArchonInference](inference.md) |
 | <img src="../../../assets/products/icons/archon-full.svg" width="32" alt="ArchonFull logo"> | [ArchonFull](full.md) |

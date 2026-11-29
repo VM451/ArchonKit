@@ -173,3 +173,7 @@ public struct DeviceInfoTool: Tool {
         """
     }
 }
+
+public extension WebSearchTool {
+    var outputProvenance: MessageProvenance { .untrustedExternal }
+}

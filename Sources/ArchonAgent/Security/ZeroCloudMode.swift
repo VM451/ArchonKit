@@ -146,6 +146,7 @@ public struct PIISanitizer: Sendable {
                 toolCalls: message.toolCalls,
                 toolCallId: message.toolCallId,
                 attachments: message.attachments,
+                provenance: message.provenance,
                 timestamp: message.timestamp
             )
         }

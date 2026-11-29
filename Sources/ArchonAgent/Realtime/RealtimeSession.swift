@@ -300,6 +300,7 @@ public actor RealtimeSession {
                 toolCalls: last.toolCalls,
                 toolCallId: last.toolCallId,
                 attachments: attachments,
+                provenance: last.provenance,
                 timestamp: last.timestamp
             ))
         } else {
@@ -309,6 +310,7 @@ public actor RealtimeSession {
                 content: last.content + "\n[\(attachments.count) visual frame(s) captured (\(kinds)); this provider has no vision support so pixels were not sent]",
                 toolCalls: last.toolCalls,
                 toolCallId: last.toolCallId,
+                provenance: last.provenance,
                 timestamp: last.timestamp
             ))
         }

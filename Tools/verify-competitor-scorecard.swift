@@ -162,8 +162,8 @@ while lineIndex < lines.count {
 let expectedProducts = [
     "ArchonCore", "ArchonModels", "ArchonAgent", "ArchonContext", "ArchonMemory",
     "ArchonMemoryProxima", "ArchonInference", "ArchonSearch", "ArchonSandbox", "ArchonConnect",
-    "ArchonComputerUse", "ArchonModelsUI", "ArchonFull", "archon-model",
-    "archon-example-app"
+    "ArchonComputerUse", "ArchonVision", "ArchonAutomation", "ArchonModelsUI", "ArchonFull",
+    "archon-model", "archon-example-app"
 ]
 guard Set(productNames) == Set(expectedProducts), productNames.count == expectedProducts.count else {
     let missing = Set(expectedProducts).subtracting(productNames)

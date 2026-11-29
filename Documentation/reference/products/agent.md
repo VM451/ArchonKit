@@ -178,6 +178,27 @@ Microphone/camera/screen capture, permissions, entitlements, and realtime
 model transports (OpenAI Realtime, Gemini Live, LiveKit-backed) remain
 host-owned; see the [realtime how-to](../../how-to/realtime-voice-agent.md).
 
+## Untrusted-content provenance
+
+`ChatMessage` carries optional `MessageProvenance`. Tool results produced by
+web search, web contents, deep research, sandbox DOM inspection, and imported
+MCP tools are marked `.untrustedExternal` by `ToolDispatcher`; ordinary tool
+results remain `.tool`. When `ToolDispatcher` receives conversation history,
+side-effecting tools fail closed if that history contains untrusted external
+content unless the exact `ToolCall` carries host-controlled `userApproved`.
+Read-only tools are not further restricted. Untrusted output produced earlier
+in the same dispatch batch is included in later approval decisions even before
+the host persists it. Legacy `<reference_data>` envelopes also trigger the
+gate so callers migrating from text-only marking do not become less safe.
+
+This is a tool-boundary control, not a claim that prompt injection can be
+perfectly detected. Hosts should pass the visible model conversation into
+`ToolDispatcher.dispatch(toolCalls:conversationHistory:)` and set
+`userApproved` only after rendering the exact call in their own approval UI.
+`userApproved` is ephemeral and intentionally excluded from `ToolCall` coding:
+a serialized or model-shaped payload cannot smuggle approval back into the
+dispatcher.
+
 ## Local evaluation seams
 
 `ToolOrderEvaluator` (ordered tool subsequence) and `TokenBudgetEvaluator`
