@@ -10,7 +10,7 @@ import Testing
 /// on SIGTERM. Window contents are not inspected; see the verification report.
 @Suite("archon-example-app launch contract", .serialized)
 struct ArchonExampleAppLaunchTests {
-    @Test("archon-example-app is a built Mach-O executable targeting macOS 27")
+    @Test("archon-example-app is a built 64-bit Mach-O executable")
     func builtExecutable() throws {
         let url = try ArchonExecutable.url(named: "archon-example-app")
         let handle = try FileHandle(forReadingFrom: url)
