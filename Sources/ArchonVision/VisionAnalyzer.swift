@@ -111,7 +111,40 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
     public func analyze(frame: VisionFrame) async throws -> VisionObservation {
         let validFrame = try frame.validated()
         #if canImport(Vision)
-        guard let image = Self.cgImage(from: validFrame.data) else {
+        let recognitionLevel = recognitionLevel
+        let usesLanguageCorrection = usesLanguageCorrection
+        let maximumLabels = maximumLabels
+        let minimumLabelConfidence = minimumLabelConfidence
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let observation = try Self.analyzeOnVisionQueue(
+                        frame: validFrame,
+                        recognitionLevel: recognitionLevel,
+                        usesLanguageCorrection: usesLanguageCorrection,
+                        maximumLabels: maximumLabels,
+                        minimumLabelConfidence: minimumLabelConfidence
+                    )
+                    continuation.resume(returning: observation)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+        #else
+        throw VisionError.analyzerUnavailable("Apple Vision framework is unavailable on this platform")
+        #endif
+    }
+
+    #if canImport(Vision)
+    private static func analyzeOnVisionQueue(
+        frame: VisionFrame,
+        recognitionLevel: RecognitionLevel,
+        usesLanguageCorrection: Bool,
+        maximumLabels: Int,
+        minimumLabelConfidence: Float
+    ) throws -> VisionObservation {
+        guard let image = cgImage(from: frame.data) else {
             throw VisionError.unsupportedImageData
         }
 
@@ -128,7 +161,7 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
             return RecognizedTextBlock(
                 text: candidate.string,
                 confidence: candidate.confidence,
-                boundingBox: Self.rect(observation.boundingBox)
+                boundingBox: rect(observation.boundingBox)
             )
         }
 
@@ -138,13 +171,9 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
             .prefix(maximumLabels)
             .map { ImageLabel(identifier: $0.identifier, confidence: $0.confidence) }
 
-        return VisionObservation(frameID: validFrame.id, textBlocks: textBlocks, labels: Array(labels))
-        #else
-        throw VisionError.analyzerUnavailable("Apple Vision framework is unavailable on this platform")
-        #endif
+        return VisionObservation(frameID: frame.id, textBlocks: textBlocks, labels: Array(labels))
     }
 
-    #if canImport(Vision)
     private static func rect(_ rect: CGRect) -> VisionNormalizedRect {
         VisionNormalizedRect(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height)
     }
