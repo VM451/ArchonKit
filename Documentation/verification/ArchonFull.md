@@ -6,6 +6,10 @@
 - Host: macOS 26.6.2 (arm64). The package's minimum platform is macOS 27.
 - Status: **partial**. All tests compile. The 56 cross-platform tests (including the 14 new re-export tests) **passed** on the iOS 27 Simulator. The 35 macOS-only executable-contract tests compile but could not run on this macOS 26 host (see Limitations).
 
+## Integration update at `6bd132d` (2026-11-29)
+
+The first direct macOS 27 `.xctest` run exposed two executable-contract defects in `archon-model`: `inspect` printed the byte-count description of `Data` instead of the JSON manifest, and the documented `--coreai-models` spelling was not accepted because ArgumentParser synthesized `--core-ai-models`. Both are fixed in `Tools/ArchonModelCLI/main.swift`; the target builds locally. The CLI cannot execute on the macOS 26 verification host because `CoreAI.framework` is absent, so final runtime evidence is the macOS 27 CI run recorded in the top-level `VERIFICATION_REPORT.md`.
+
 ## 1. Product purpose
 
 | Target | Product | Purpose |

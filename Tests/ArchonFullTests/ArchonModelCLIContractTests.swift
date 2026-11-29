@@ -80,7 +80,8 @@ struct ArchonModelCLIContractTests {
         try dir.write(try manifestJSON(Self.mlx), to: "nested/archon-model.json")
         let result = try cli(["inspect", "nested/archon-model.json"], cwd: dir.url)
         #expect(result.status == 0)
-        #expect(result.stdout.contains("local/mlx-demo"))
+        let decoded = try JSONDecoder().decode(ArchonModelManifest.self, from: Data(result.stdout.utf8))
+        #expect(decoded.modelID == "local/mlx-demo")
     }
 
     @Test("inspect fails for missing files and malformed JSON")

@@ -17,8 +17,12 @@ ArchonMemory is the on-device long-term memory layer of ArchonKit. `ArchonClient
 | Tests before the audit | 94 tests in 26 suites, all passing |
 | Tests after the audit | 250 tests in 39 suites, all passing |
 | Tests added | 156 `@Test` functions in 13 suites |
-| Product bugs fixed | 7 |
+| Product bugs fixed | 8 (7 in the product branch, 1 integration fix below) |
 | Status | partial (see "Limitations") |
+
+## Integration update at `6bd132d` (2026-11-29)
+
+The first direct macOS 27 `.xctest` run terminated the ArchonMemory bundle with exit `-5`. The cause was a continuation misuse in OCR ingestion: `MultiModalIngestion` could resume the same checked continuation through both an error path and the Vision completion handler. The integrated branch now uses a lock-protected single-resume continuation and performs the synchronous Vision request on a user-initiated dispatch queue. The ArchonMemory target and the merged ArchonAgent test target build locally; final macOS 27 bundle evidence is recorded in the top-level `VERIFICATION_REPORT.md`.
 
 ## How the inventory was built
 

@@ -3,6 +3,18 @@
 Branch: `devin/verification-archonvision-4b24fe25` (base `4b24fe25ff85d85d7c2a944bd361dc5407a48301`).
 Status: **complete for the macOS runnable subset**, with the platform limitations listed below.
 
+## Integration update at `6bd132d` (2026-11-29)
+
+The original integrated simulator run exposed a real concurrency defect: parallel tests blocked every Swift cooperative worker in synchronous `VNImageRequestHandler.perform` calls. `AppleVisionAnalyzer.analyze(frame:)` now performs that synchronous Vision work on a user-initiated dispatch queue, and the analyzer test suite is serialized around shared ImageIO/Vision fixture rendering; the explicit concurrent-analysis test remains inside that suite.
+
+New evidence after the fix:
+
+- macOS 26.6.2 host, direct bundle: `Test run with 53 tests in 4 suites passed after 15.675 seconds`.
+- iOS 27 simulator (iPhone 17, patched scratch manifest only): `Test run with 41 tests in 3 suites passed after 32.942 seconds`; `Concurrent analyses on one shared analyzer return results bound to their own frames` passed after 8.039 seconds. The iOS run has fewer tests because macOS-only ScreenCaptureKit tests are not compiled there.
+- macOS 27 CI evidence is recorded in the top-level `VERIFICATION_REPORT.md`.
+
+The environment evidence below is the original product-branch run; these integration results supersede its iOS “not run” limitation.
+
 ## Purpose
 
 `ArchonVision` is ArchonKit's visual-perception boundary: bounded image frames
@@ -154,10 +166,7 @@ plus their throw paths). 2 are not covered (**N**: the macOS-27-only CoreVideo h
 - **Host OS vs macOS 27:** the bundle was built for macOS 27 and run on 26.6.2. ArchonVision itself
   loads on this host. The CoreVideo attachment helpers that are only in the macOS 27 SDK cannot be
   tested here (see matrix).
-- **iOS:** not run. The iOS simulator run needs a scratch copy of the package without the
-  LlamaFramework targets (the shared manifest cannot be changed), and this session did not do that.
-  On iOS the ScreenCaptureKit capturer is not compiled; the analyzer and model tests have no
-  macOS-specific code.
+- **iOS:** the analyzer and model tests now pass on the iOS 27 simulator using the patched scratch manifest described in the integration update. On iOS the ScreenCaptureKit capturer is not compiled, so its macOS-only tests have no iOS counterpart.
 - **ScreenCaptureKit:** these tests use the real capture stack, with no mocks. They need a display
   and Screen Recording permission. On hosts without them, the live tests are reported as skipped
   with the reason "requires a display and Screen Recording permission"; on this VM all of them ran

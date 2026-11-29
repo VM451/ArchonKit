@@ -5,6 +5,10 @@ Scope: package product `ArchonAgent` (target `ArchonAgent`) plus the `ArchonAgen
 
 **Status: partial.** Of 1777 inventoried public symbols (1771 `ArchonAgent` + 6 `ArchonAgentMacros`), 1768 are referenced from inside an asserting test function, 3 are referenced only from a test fixture, and 6 have no index-visible test reference. Of those 9 rows, 2 are genuinely untested (`NativeRemindersService.listReminders(completed:)`, `NativeContactsService.searchContacts(query:)`), 4 are executed by tests through `Codable`/SwiftData witnesses the index cannot see, and 3 are the macro declarations, which are applied in a fixture and whose expansion is tested directly. Exact reasons are in [Remaining rows](#remaining-rows). The Core AI code paths that need the real `CoreAI` framework are compiled but could not be executed on any local runtime; see [Limitations](#limitations).
 
+## Integration update at `6bd132d` (2026-11-29)
+
+This file combines the original product-branch audit and the follow-up gap-closure branch. Across the two passes ArchonAgent added 188 tests and fixed 8 product defects: 3 in the first pass, 4 in the gap-closure pass, and the integration-branch fix for `LLMAsJudgeEvaluator`. The judge now fails closed (`score = 0`, `isPass = false`) when the judge output has no parsable in-range `SCORE`, with regression tests for missing, non-numeric, above-range and below-range scores. Final macOS 27 bundle evidence is recorded in the top-level `VERIFICATION_REPORT.md`.
+
 ## Purpose
 
 `ArchonAgent` is the agent-orchestration product of ArchonKit: a typed state graph (`Graph`, `GraphBuilder`, nodes, edges, reducers, interrupts), checkpoint persistence (in-memory, SQLite, SwiftData, Keychain-protected state), LLM providers (on-device CoreAI/Foundation Models/MLX, local servers, cloud vendors, Private Cloud Compute), tools (registry, dispatcher, authorization, effect ledger, built-in file/Apple-platform/sandbox/memory/search tools, MCP adapter), multi-agent handoffs and guardrails, observability (tracing, token/cost accounting, replay), an evaluation harness, a realtime speech/vision session, zero-cloud policy enforcement, and SwiftUI chat bindings.
@@ -80,7 +84,7 @@ The expansion is now tested. `Package.swift` gives `ArchonAgentTests` a dependen
 3. **`ArchonAI.model(.ollama())` posted to the server root.** The unified target takes a server base URL (default `http://localhost:11434`) and passed it unchanged as `OllamaProvider.endpoint`, which is the full chat URL, so requests went to `/` instead of `/api/chat`. Added `OllamaProvider.chatEndpoint(forServer:)`; URLs that already have a path are kept. Regression: `GapClosureOnDeviceTests.unifiedFactoryTargets`.
 4. **`CoreAIModelRuntime.prepare` reported the wrong error for unresolved model identifiers on builds without Core AI.** The source documents that an unresolved identifier "fails the same way on every platform and build" (`sourceUnsupported`), and `inspect` does, but `prepare` threw `runtimeUnavailable` when `CoreAI` cannot be imported. `prepare` now rejects the identifier first. Regression: `GapClosureOS27Tests.coreAIRuntimeFailsClosed` (fails on the simulator without the fix).
 
-`LLMAsJudgeEvaluator` fail-open: confirmed (a judge output without a parsable `SCORE` keeps the initial score 1.0 and passes). The fix and its regression tests are owned by the integration branch; `Sources/ArchonAgent/Evaluation/EvalMetric.swift` and `VerificationEvaluationTests.swift` are unchanged on this branch.
+`LLMAsJudgeEvaluator` fail-open: confirmed (a judge output without a parsable `SCORE` kept the initial score 1.0 and passed). The fix and its regression tests are owned by the integration branch and are present at `6bd132d`; see the integration update above. `Sources/ArchonAgent/Evaluation/EvalMetric.swift` and `VerificationEvaluationTests.swift` are unchanged on the gap-closure branch itself.
 
 ### Commands and evidence
 
