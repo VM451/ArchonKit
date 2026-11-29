@@ -97,14 +97,14 @@ public struct ArchonSandboxAgentTools: Sendable {
             let indexFile = SandboxFile(path: "index.html", text: html)
             workspace.upsertFile(indexFile)
             workspace.lastModified = Date()
-            return "Successfully rendered web app in workspace '\(workspace.name)' (\(html.count) bytes)."
+            return "Successfully rendered web app in workspace '\(workspace.name)' (\(html.utf8.count) bytes)."
 
         case "sandbox_patch_dom":
             guard let jsDelta = json["jsDelta"] as? String else {
                 return "Error: Missing 'jsDelta' parameter."
             }
             let cssDelta = json["cssDelta"] as? String
-            return "Sandbox patch staged: JS (\(jsDelta.count) bytes), CSS (\(cssDelta?.count ?? 0) bytes)."
+            return "Sandbox patch staged: JS (\(jsDelta.utf8.count) bytes), CSS (\(cssDelta?.utf8.count ?? 0) bytes)."
 
         case "sandbox_inspect_dom":
             let maxTokens = (json["maxTokens"] as? Int) ?? 4096
@@ -129,7 +129,7 @@ public struct ArchonSandboxAgentTools: Sendable {
             let file = SandboxFile(path: path, text: content)
             workspace.upsertFile(file)
             workspace.lastModified = Date()
-            return "Successfully wrote file '\(path)' (\(content.count) bytes) to workspace."
+            return "Successfully wrote file '\(path)' (\(content.utf8.count) bytes) to workspace."
 
         case "sandbox_read_file":
             guard let path = json["path"] as? String else {

@@ -17,8 +17,10 @@ public enum AssetChunkManager: Sendable {
     public static func chunkData(_ data: Data, chunkSize: Int = defaultChunkSize) -> [(descriptor: ChunkDescriptor, chunkData: Data)] {
         guard !data.isEmpty else { return [] }
         
+        // A non-positive size would trap below; fall back to the default.
+        let chunkSize = chunkSize > 0 ? chunkSize : defaultChunkSize
         var chunks: [(descriptor: ChunkDescriptor, chunkData: Data)] = []
-        let totalChunks = Int(ceil(Double(data.count) / Double(chunkSize)))
+        let totalChunks = (data.count - 1) / chunkSize + 1
         
         for index in 0..<totalChunks {
             let start = index * chunkSize
@@ -44,6 +46,19 @@ public enum AssetChunkManager: Sendable {
     public static func reassembleChunks(_ chunks: [(descriptor: ChunkDescriptor, chunkData: Data)]) throws -> Data {
         let sorted = chunks.sorted(by: { $0.descriptor.chunkIndex < $1.descriptor.chunkIndex })
         var assembled = Data()
+        
+        // The set must be complete and self-consistent: indices 0..<totalChunks
+        // exactly once. Otherwise a missing or duplicated chunk would yield a
+        // silently truncated or doubled asset.
+        for (position, chunk) in sorted.enumerated() {
+            guard chunk.descriptor.chunkIndex == position,
+                  chunk.descriptor.totalChunks == sorted.count,
+                  chunk.descriptor.byteCount == chunk.chunkData.count else {
+                throw SandboxError.serializationFailed(
+                    "Chunk set is incomplete or inconsistent at position \(position) (index \(chunk.descriptor.chunkIndex), \(sorted.count) of \(chunk.descriptor.totalChunks) chunks present)."
+                )
+            }
+        }
         
         for (desc, chunkData) in sorted {
             let digest = SHA256.hash(data: chunkData)
