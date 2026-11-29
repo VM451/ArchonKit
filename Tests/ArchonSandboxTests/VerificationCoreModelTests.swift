@@ -753,3 +753,16 @@ struct VerificationCoreModelTests {
         #expect(SandboxWasmError.invalidPath("a") != .moduleNotFound("a"))
     }
 }
+
+@Suite("Verification: Scope coding")
+struct VerificationScopeCodingTests {
+    @Test("SandboxScope round-trips every case through Codable and rejects malformed payloads")
+    func scopeCodable() throws {
+        for scope in [SandboxScope.session, .workspaceFile("a/b.txt"), .scheme("https")] {
+            let data = try JSONEncoder().encode(scope)
+            #expect(try JSONDecoder().decode(SandboxScope.self, from: data) == scope)
+        }
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(SandboxScope.self, from: Data(#"{"bogus":{}}"#.utf8)) }
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(SandboxScope.self, from: Data("3".utf8)) }
+    }
+}
