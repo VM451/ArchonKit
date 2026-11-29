@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="520" height="128" viewBox="0 0 520 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonModelsUI product logo</title>
+  <desc id="desc">A native model-browser window with library tiles representing SwiftUI discovery, storage, and download surfaces.</desc>
+
+  <rect x="2" y="12" width="516" height="104" rx="28" fill="#0C0E12" stroke="#262C36" stroke-width="2"/>
+  <g id="product-mark" transform="translate(15 22) scale(0.65625)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+
+    <rect x="32" y="34" width="64" height="58" rx="12" fill="none" stroke="#F2EFE6" stroke-width="7"/>
+    <path d="M32 49h64" fill="none" stroke="#F2EFE6" stroke-width="7"/>
+    <circle cx="43" cy="42" r="4" fill="#E39AD6"/>
+    <rect x="43" y="59" width="17" height="17" rx="5" fill="#E39AD6"/>
+    <rect x="68" y="59" width="17" height="17" rx="5" fill="#F2EFE6"/>
+  </g>
+  <text x="112" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="31" font-weight="650" fill="#F2EFE6">ArchonModelsUI</text>
+  <circle cx="490" cy="64" r="5" fill="#E39AD6"/>
+</svg>
