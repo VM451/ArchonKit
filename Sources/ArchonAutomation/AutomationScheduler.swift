@@ -32,6 +32,10 @@ public actor AutomationScheduler {
     private var loopTask: Task<Void, Never>?
     private var isProcessing = false
     private var runningJobIDs: Set<String> = []
+    private var jobMutationInUse = false
+    private var jobMutationWaiters: [CheckedContinuation<Void, Never>] = []
+    private var jobLoadInUse = false
+    private var jobLoadWaiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         store: any AutomationStore,
@@ -68,11 +72,13 @@ public actor AutomationScheduler {
         }
         valid.updatedAt = Date()
         try await ensureLoaded()
-        var prospective = jobs
-        prospective[valid.id] = valid
-        try await persistJobs(prospective)
-        _ = newEpoch(for: valid.id)
-        return valid
+        return try await withJobMutationLock {
+            var prospective = jobs
+            prospective[valid.id] = valid
+            try await persistJobs(prospective)
+            _ = newEpoch(for: valid.id)
+            return valid
+        }
     }
 
     public func job(id: String) async throws -> AutomationJob? {
@@ -97,10 +103,12 @@ public actor AutomationScheduler {
             job.nextRunAt = initialNextRun(for: job.trigger)
         }
         job.updatedAt = Date()
-        var prospective = jobs
-        prospective[id] = job
-        try await persistJobs(prospective)
-        _ = newEpoch(for: id)
+        try await withJobMutationLock {
+            var prospective = jobs
+            prospective[id] = job
+            try await persistJobs(prospective)
+            _ = newEpoch(for: id)
+        }
     }
 
     public func cancelJob(id: String) async throws {
@@ -109,10 +117,12 @@ public actor AutomationScheduler {
 
     public func deleteJob(id: String) async throws {
         try await ensureLoaded()
-        var prospective = jobs
-        prospective.removeValue(forKey: id)
-        try await persistJobs(prospective)
-        _ = newEpoch(for: id)
+        try await withJobMutationLock {
+            var prospective = jobs
+            prospective.removeValue(forKey: id)
+            try await persistJobs(prospective)
+            _ = newEpoch(for: id)
+        }
     }
 
     public func runs(jobID: String? = nil, limit: Int = 100) async throws -> [AutomationRun] {
@@ -171,9 +181,11 @@ public actor AutomationScheduler {
             if current.triggerState[key] == nil {
                 current.triggerState[key] = timestamp
                 current.updatedAt = now
-                var prospective = jobs
-                prospective[current.id] = current
-                try? await persistJobs(prospective)
+                try? await withJobMutationLock {
+                    var prospective = jobs
+                    prospective[current.id] = current
+                    try await persistJobs(prospective)
+                }
                 continue
             }
 
@@ -268,10 +280,12 @@ public actor AutomationScheduler {
             }
         }
 
-        var prospective = jobs
-        prospective[completed.id] = completed
         do {
-            try await persistJobs(prospective)
+            try await withJobMutationLock {
+                var prospective = jobs
+                prospective[completed.id] = completed
+                try await persistJobs(prospective)
+            }
             try? await store.appendRun(run)
         } catch {
             // Keep the durable job due when its completion state cannot be
@@ -304,19 +318,66 @@ public actor AutomationScheduler {
         job.status = status
         job.updatedAt = Date()
         if status == .cancelled { job.nextRunAt = nil }
-        var prospective = jobs
-        prospective[jobID] = job
-        try await persistJobs(prospective)
-        _ = newEpoch(for: jobID)
+        try await withJobMutationLock {
+            var prospective = jobs
+            prospective[jobID] = job
+            try await persistJobs(prospective)
+            _ = newEpoch(for: jobID)
+        }
     }
 
     private func ensureLoaded() async throws {
+        guard !loaded else { return }
+        await acquireJobLoadTurn()
+        defer { releaseJobLoadTurn() }
         guard !loaded else { return }
         for job in try await store.loadJobs() {
             jobs[job.id] = job
             ensureEpoch(for: job.id)
         }
         loaded = true
+    }
+
+    private func acquireJobLoadTurn() async {
+        if !jobLoadInUse {
+            jobLoadInUse = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            jobLoadWaiters.append(continuation)
+        }
+    }
+
+    private func releaseJobLoadTurn() {
+        if jobLoadWaiters.isEmpty {
+            jobLoadInUse = false
+        } else {
+            jobLoadWaiters.removeFirst().resume()
+        }
+    }
+
+    private func withJobMutationLock<T>(_ operation: () async throws -> T) async throws -> T {
+        await acquireJobMutationTurn()
+        defer { releaseJobMutationTurn() }
+        return try await operation()
+    }
+
+    private func acquireJobMutationTurn() async {
+        if !jobMutationInUse {
+            jobMutationInUse = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            jobMutationWaiters.append(continuation)
+        }
+    }
+
+    private func releaseJobMutationTurn() {
+        if jobMutationWaiters.isEmpty {
+            jobMutationInUse = false
+        } else {
+            jobMutationWaiters.removeFirst().resume()
+        }
     }
 
     private func persistJobs(_ prospective: [String: AutomationJob]) async throws {

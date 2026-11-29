@@ -269,6 +269,32 @@ struct ArchonAutomationTests {
     }
 
 
+
+    @Test("Concurrent schedules preserve every job")
+    func concurrentSchedulesPreserveEveryJob() async throws {
+        let store = SlowSaveAutomationStore()
+        let scheduler = AutomationScheduler(store: store, handlers: [:])
+        let firstJob = AutomationJob(
+            name: "first",
+            actionKey: "none",
+            trigger: .once(at: Date().addingTimeInterval(60))
+        )
+        let secondJob = AutomationJob(
+            name: "second",
+            actionKey: "none",
+            trigger: .once(at: Date().addingTimeInterval(60))
+        )
+
+        async let first = scheduler.schedule(firstJob)
+        async let second = scheduler.schedule(secondJob)
+        _ = try await (first, second)
+
+        let storedIDs = await store.savedJobIDs()
+        #expect(storedIDs.sorted() == [firstJob.id, secondJob.id].sorted())
+        let memoryIDs = try await scheduler.allJobs().map(\.id)
+        #expect(memoryIDs.sorted() == [firstJob.id, secondJob.id].sorted())
+    }
+
     @Test("Concurrent external events do not duplicate an in-flight job")
     func concurrentExternalEventsAreSingleFlight() async throws {
         let control = ExecutionControl()
@@ -364,6 +390,23 @@ actor RecordingAutomationStore: AutomationStore {
     func loadRuns(jobID: String?, limit: Int) async throws -> [AutomationRun] {
         Array(runs.filter { jobID == nil || $0.jobID == jobID }.prefix(limit))
     }
+}
+
+actor SlowSaveAutomationStore: AutomationStore {
+    private var jobs: [AutomationJob] = []
+
+    func loadJobs() async throws -> [AutomationJob] { jobs }
+
+    func saveJobs(_ jobs: [AutomationJob]) async throws {
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        self.jobs = jobs
+    }
+
+    func appendRun(_ run: AutomationRun) async throws {}
+
+    func loadRuns(jobID: String?, limit: Int) async throws -> [AutomationRun] { [] }
+
+    func savedJobIDs() -> [String] { jobs.map(\.id) }
 }
 
 actor FailingSaveAutomationStore: AutomationStore {
