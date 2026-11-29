@@ -43,4 +43,4 @@ artifact. It does not fabricate token-throughput claims.
   retrieval operation.
 - Do not turn one device result into a platform-wide promise.
 
-Package verification status lives in [`VerificationReport.md`](../VerificationReport.md).
+Package verification status lives in [`VERIFICATION_REPORT.md`](../VERIFICATION_REPORT.md).

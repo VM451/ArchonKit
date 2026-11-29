@@ -40,7 +40,7 @@ selected. It is an opt-in product and is not included in `ArchonFull`.
 
 Use [Validate a release](how-to/validate-a-release.md) when preparing a package
 change. The broader evidence report lives in
-[`VerificationReport.md`](../VerificationReport.md).
+[`VERIFICATION_REPORT.md`](../VERIFICATION_REPORT.md).
 
 ## Documentation rules
 

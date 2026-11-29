@@ -23,7 +23,7 @@ jobs:
     # SDKs). The preflight step below verifies the toolchain and
     # fails early with clear diagnostics if the image ever stops providing one.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
 
     steps:
       - name: Check out source
@@ -253,16 +253,15 @@ jobs:
           kill $KEEPER_PID 2>/dev/null || true
           exit 1
 
-      # ArchonConnectTests currently leaves SwiftPM's macOS testing helper
-      # alive even when a single loopback test is selected, and
-      # ArchonAgentTests includes model-runtime paths that are not deterministic
-      # in this package-only runner. Keep the deterministic package suites in
-      # the required gate and run those host/runtime suites separately in their
-      # consuming-app acceptance environments.
-      - name: Run deterministic Swift Testing suite
+      # The whole package suite is the required gate. No test target is
+      # skipped: ArchonAgentTests and ArchonConnectTests were previously
+      # excluded without a reproducible reason and now run with every other
+      # target. Any future skip must name a concrete, reproducible platform
+      # or model-runtime limitation and be recorded in VERIFICATION_REPORT.md.
+      - name: Run full Swift Testing suite
         id: tests
-        timeout-minutes: 20
-        run: swift test -j 2 --skip ArchonAgentTests --skip ArchonConnectTests
+        timeout-minutes: 30
+        run: swift test -j 2
 
       - name: Verify product dependency scope
         id: verify-scope
@@ -291,7 +290,7 @@ jobs:
           | **Apple v27 SDKs** | ${{ steps.toolchain.outcome == 'success' && '✅ Verified' || '❌ Missing' }} | macOS 27.0, iOS 27.0, visionOS 27.0 |
           | **Metal Toolchain** | ${{ steps.toolchain.outcome == 'success' && '✅ Ready' || '❌ Failed' }} | MLX Metal compiler installed |
           | **Package Build** | ${{ steps.build.outcome == 'success' && '✅ Passed' || (steps.build.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | 13 products & executables (`-j 2`) |
-          | **Swift Testing Suite** | ${{ steps.tests.outcome == 'success' && '✅ Passed' || (steps.tests.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | Deterministic suites passed |
+          | **Swift Testing Suite** | ${{ steps.tests.outcome == 'success' && '✅ Passed' || (steps.tests.outcome == 'failure' && '❌ Failed' || '⚠️ Skipped/Pending') }} | Full `swift test`, no skipped targets |
           | **Product Scope & Licences** | ${{ steps.verify-scope.outcome == 'success' && steps.verify-licenses.outcome == 'success' && '✅ Passed' || '⚠️ Check logs' }} | Zero dependency leaks, audited licenses |
           | **Competitor Scorecard** | ${{ steps.verify-scorecard.outcome == 'success' && '✅ Passed' || '⚠️ Check logs' }} | Scorecard structure & links validated |
 
