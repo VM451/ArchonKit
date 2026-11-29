@@ -136,6 +136,7 @@ public final class LlamaLocalProvider: LLMProvider, @unchecked Sendable {
                 completionTokens = cTokens
             }
         }
+        try Task.checkCancellation()
 
         let trimmed = Self.applyingStopSequences(to: rawText, options: options)
         let (cleanedText, toolCalls) = LlamaChatFormatting.extractToolCalls(

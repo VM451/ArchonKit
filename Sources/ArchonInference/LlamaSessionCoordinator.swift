@@ -13,7 +13,7 @@ actor LlamaSessionCoordinator {
     private var cachedSession: (any LlamaLoadedSession)?
     private var loadingTask: Task<any LlamaLoadedSession, Error>?
     private var activeGenerationLock = false
-    private var generationWaiters: [CheckedContinuation<Void, Error>] = []
+    private var generationWaiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
 
     init(
         source: LlamaModelSource,
@@ -33,17 +33,41 @@ actor LlamaSessionCoordinator {
         if let cachedSession {
             return cachedSession
         }
-        if let loadingTask {
-            return try await loadingTask.value
+        let task = loadingTask ?? makeLoadingTask()
+        loadingTask = task
+
+        let session: any LlamaLoadedSession
+        do {
+            session = try await task.value
+        } catch {
+            if loadingTask == task {
+                loadingTask = nil
+            }
+            throw error
         }
 
+        if loadingTask == task {
+            cachedSession = session
+            loadingTask = nil
+            return session
+        }
+        if let cachedSession, cachedSession === session {
+            return session
+        }
+        // `unload()` ran while this load was in flight; release the late session
+        // instead of resurrecting it as the cached session.
+        await session.unload()
+        throw CancellationError()
+    }
+
+    private func makeLoadingTask() -> Task<any LlamaLoadedSession, Error> {
         let source = self.source
         let configuration = self.configuration
         let explicitPeak = self.explicitPeakMemoryBytes
         let backend = self.backend
         let budgetProvider = self.memoryBudgetProvider
 
-        let task = Task<any LlamaLoadedSession, Error> {
+        return Task<any LlamaLoadedSession, Error> {
             try configuration.validate()
             let metadata = try LlamaGGUFInspector.inspect(
                 source: source,
@@ -68,17 +92,6 @@ actor LlamaSessionCoordinator {
                 metadata: metadata
             )
         }
-
-        loadingTask = task
-        do {
-            let session = try await task.value
-            cachedSession = session
-            loadingTask = nil
-            return session
-        } catch {
-            loadingTask = nil
-            throw error
-        }
     }
 
     func streamEvents(
@@ -91,6 +104,7 @@ actor LlamaSessionCoordinator {
                 do {
                     try await acquireGenerationSlot()
                     defer { releaseGenerationSlot() }
+                    try Task.checkCancellation()
 
                     let session = try await loadedSession()
                     for try await event in session.generateStream(
@@ -129,15 +143,32 @@ actor LlamaSessionCoordinator {
             activeGenerationLock = true
             return
         }
-        try await withCheckedThrowingContinuation { continuation in
-            generationWaiters.append(continuation)
+        let waiterID = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) -> Void in
+                enqueueGenerationWaiter(id: waiterID, continuation: continuation)
+            }
+        } onCancel: {
+            Task { await self.cancelGenerationWaiter(waiterID) }
         }
     }
 
+    private func enqueueGenerationWaiter(id: UUID, continuation: CheckedContinuation<Void, Error>) {
+        if Task.isCancelled {
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        generationWaiters.append((id: id, continuation: continuation))
+    }
+
+    private func cancelGenerationWaiter(_ waiterID: UUID) {
+        guard let index = generationWaiters.firstIndex(where: { $0.id == waiterID }) else { return }
+        generationWaiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
     private func releaseGenerationSlot() {
-        while !generationWaiters.isEmpty {
-            let next = generationWaiters.removeFirst()
-            next.resume()
+        if !generationWaiters.isEmpty {
+            generationWaiters.removeFirst().continuation.resume()
             return
         }
         activeGenerationLock = false
