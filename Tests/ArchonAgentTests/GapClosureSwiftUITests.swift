@@ -68,3 +68,65 @@ struct GapClosureSwiftUITests {
         #expect(view.viewModel.pendingInterrupt?.message == "Proceed?")
     }
 }
+
+#if canImport(SwiftData)
+import SwiftData
+
+@Suite("Gap closure: SwiftData checkpointer model plumbing")
+struct GapClosureSwiftDataTests {
+
+    @Test("CheckpointEntity publishes every stored field in its SwiftData schema and round-trips through a container")
+    func checkpointEntitySchema() throws {
+        let schema = Schema([CheckpointEntity.self])
+        let entity = try #require(schema.entitiesByName["CheckpointEntity"])
+        #expect(Set(entity.storedProperties.map(\.name)) == [
+            "id", "checkpointId", "threadId", "runId", "nodeId", "stepIndex", "timestamp",
+            "stateData", "isInterrupted", "interruptMessage", "metadataJSON"
+        ])
+        #expect(entity.uniquenessConstraints.contains(["id"]) || entity.attributesByName["id"]?.isUnique == true)
+        #expect(CheckpointEntity.schemaMetadata.count == 11)
+
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let context = ModelContext(container)
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let row = CheckpointEntity(
+            id: "t:cp-1", checkpointId: "cp-1", threadId: "t", runId: "r", nodeId: "plan", stepIndex: 3,
+            timestamp: stamp, stateData: Data([1, 2, 3]), isInterrupted: true, interruptMessage: "wait", metadataJSON: #"{"k":"v"}"#
+        )
+        context.insert(row)
+        try context.save()
+        #expect(row.persistentBackingData.persistentModelID == row.persistentModelID)
+
+        let fetched = try #require(try ModelContext(container).fetch(FetchDescriptor<CheckpointEntity>()).first)
+        #expect(fetched.id == "t:cp-1")
+        #expect(fetched.checkpointId == "cp-1")
+        #expect(fetched.threadId == "t")
+        #expect(fetched.runId == "r")
+        #expect(fetched.nodeId == "plan")
+        #expect(fetched.stepIndex == 3)
+        #expect(fetched.timestamp == stamp)
+        #expect(fetched.stateData == Data([1, 2, 3]))
+        #expect(fetched.isInterrupted)
+        #expect(fetched.interruptMessage == "wait")
+        #expect(fetched.metadataJSON == #"{"k":"v"}"#)
+    }
+
+    @Test("SwiftDataCheckpointer built from a caller-owned container stores its rows in that container")
+    func checkpointerUsesGivenContainer() async throws {
+        let schema = Schema([CheckpointEntity.self])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let checkpointer = SwiftDataCheckpointer(modelContainer: container)
+        #expect(checkpointer.modelContainer === container)
+        #expect(checkpointer.modelExecutor.modelContext.container === container)
+
+        try await checkpointer.save(record: CheckpointRecord(checkpointId: "cp-9", threadId: "gc-sd", nodeId: "n", stepIndex: 9, state: GCViewState(count: 9)))
+        let rows = try ModelContext(container).fetch(FetchDescriptor<CheckpointEntity>())
+        #expect(rows.map(\.checkpointId) == ["cp-9"])
+        #expect(rows.first?.threadId == "gc-sd")
+        #expect(rows.first?.stepIndex == 9)
+        let latest = try #require(try await checkpointer.getLatest(threadId: "gc-sd", as: GCViewState.self))
+        #expect(latest.checkpointId == "cp-9")
+        #expect(latest.state.count == 9)
+    }
+}
+#endif

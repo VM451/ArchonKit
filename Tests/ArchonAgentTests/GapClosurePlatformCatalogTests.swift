@@ -492,6 +492,19 @@ struct GapClosurePlatformCatalogTests {
         let runtime = GCPCCRuntime()
         let erased: any PrivateCloudComputeRuntime = runtime
         #expect(erased.isAvailable)
+        // The protocol requirements themselves, called through the existential the provider stores.
+        let directRuntime = GCPCCRuntime()
+        let directErased: any PrivateCloudComputeRuntime = directRuntime
+        let directOptions = GenerationOptions(maxTokens: 8)
+        let direct = try await directErased.respond(systemInstructions: "sys", prompt: "direct", options: directOptions)
+        #expect(direct == PrivateCloudComputeRuntimeResponse(text: "pcc answer", usage: TokenUsage(promptTokens: 3, completionTokens: 2, totalTokens: 5)))
+        var directPieces: [String] = []
+        for try await piece in directErased.stream(systemInstructions: nil, prompt: "direct stream", options: directOptions) { directPieces.append(piece) }
+        #expect(directPieces == ["pcc ", "stream"])
+        #expect(directRuntime.calls == [
+            .init(system: "sys", prompt: "direct", options: directOptions),
+            .init(system: nil, prompt: "direct stream", options: directOptions)
+        ])
         let provider = PrivateCloudComputeProvider(id: "gc.pcc", runtime: erased)
         #expect(provider.id == "gc.pcc")
         #expect(provider.capabilities == .privateCloudCompute)
