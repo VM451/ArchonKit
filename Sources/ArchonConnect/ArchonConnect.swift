@@ -358,27 +358,52 @@ enum MCPTransportLimits {
 /// Best-effort bounded join for already-cancelled stream tasks. Waits until
 /// every task finishes or `timeout` elapses, whichever comes first. Callers
 /// must cancel the tasks first; cancellation is what guarantees prompt
-/// completion, the timeout only bounds the wait.
+/// completion, the timeout only bounds the wait. The join is unstructured so a
+/// task that ignores cancellation cannot extend the wait past `timeout`.
 func joinCancelledStreamTasks(_ tasks: [Task<Void, Never>], timeout: TimeInterval) async {
     guard timeout > 0, !tasks.isEmpty else { return }
-    await withTaskGroup(of: Bool.self) { group in
-        for task in tasks {
-            group.addTask {
-                await task.value
-                return true
-            }
-        }
-        group.addTask {
+    let gate = StreamJoinGate()
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        gate.install(continuation)
+        let timer = Task {
             try? await Task.sleep(for: .seconds(timeout))
-            return false
+            gate.open()
         }
-        var remaining = tasks.count
-        while let finished = await group.next() {
-            if finished == false { break }
-            remaining -= 1
-            if remaining == 0 { break }
+        Task {
+            for task in tasks { await task.value }
+            timer.cancel()
+            gate.open()
         }
-        group.cancelAll()
+    }
+}
+
+private final class StreamJoinGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var opened = false
+
+    func install(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if opened {
+            lock.unlock()
+            continuation.resume()
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func open() {
+        lock.lock()
+        guard !opened else {
+            lock.unlock()
+            return
+        }
+        opened = true
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume()
     }
 }
 
@@ -906,8 +931,7 @@ private enum MCPJSONSchemaValidator {
             throw MCPTransportError.invalidArguments("\(path) must be \(type).")
         }
 
-        if case let .object(properties) = schemaObject["properties"],
-           case let .object(objectValue) = value {
+        if case let .object(objectValue) = value {
             if case let .array(required) = schemaObject["required"] {
                 for item in required {
                     guard case let .string(name) = item,
@@ -917,12 +941,22 @@ private enum MCPJSONSchemaValidator {
                     }
                 }
             }
+            let declared: [String: JSONValue]
+            if case let .object(properties) = schemaObject["properties"] {
+                declared = properties
+            } else {
+                declared = [:]
+            }
             if case .bool(false) = schemaObject["additionalProperties"] {
-                let unknown = objectValue.keys.filter { properties[$0] == nil }
+                let unknown = objectValue.keys.filter { declared[$0] == nil }
                 if let first = unknown.sorted().first {
                     throw MCPTransportError.invalidArguments("\(path).\(first) is not permitted.")
                 }
             }
+        }
+
+        if case let .object(properties) = schemaObject["properties"],
+           case let .object(objectValue) = value {
             for (name, value) in objectValue {
                 if let propertySchema = properties[name] {
                     try validate(value: value, schema: propertySchema, path: "\(path).\(name)")

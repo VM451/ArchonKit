@@ -129,6 +129,10 @@ public actor FakeMCPConformanceTransport: MCPTransport {
             continuation.finish(throwing: MCPTransportError.notConnected)
             return stream
         }
+        guard authorizedToolNames.contains(name) else {
+            continuation.finish(throwing: MCPTransportError.unsupported("unauthorized fake tool \(name)"))
+            return stream
+        }
         let forwarded = ["notifications/progress", "notifications/tools/list_changed"]
         for method in forwarded {
             continuation.yield(.notification(method: method, params: nil))
@@ -172,6 +176,7 @@ public func conformanceProbe() async -> MCPConformanceReport {
 
     let notifying = FakeMCPConformanceTransport(scenario: .notifications)
     try? await notifying.connect()
+    await notifying.setAuthorizedToolNames(["fake_probe"])
     let events = await notifying.streamTool(name: "fake_probe", arguments: [:])
     do {
         for try await event in events {
