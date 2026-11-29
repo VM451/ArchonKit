@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonAgent product logo</title>
+  <desc id="desc">A routed node graph representing agent execution, tool routing, handoffs, and checkpointed control flow.</desc>
+
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+  <g id="product-mark">
+
+    <path d="M43 47 60 61M85 47 68 61M64 70v15" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="40" cy="42" r="11" fill="#A98BFF"/>
+    <circle cx="88" cy="42" r="11" fill="#A98BFF"/>
+    <circle cx="64" cy="91" r="11" fill="#A98BFF"/>
+    <circle cx="64" cy="64" r="9" fill="#F2EFE6"/>
+  </g>
+</svg>
