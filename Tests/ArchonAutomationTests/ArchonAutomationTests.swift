@@ -136,6 +136,138 @@ struct ArchonAutomationTests {
         try? FileManager.default.removeItem(at: directory)
     }
 
+
+    @Test("Completion is persisted before its run record")
+    func completionPersistsBeforeRunRecord() async throws {
+        let store = RecordingAutomationStore()
+        let scheduler = AutomationScheduler(store: store, handlers: [
+            "record": ClosureAutomationHandler { _ in "ok" }
+        ])
+        let job = try await scheduler.schedule(AutomationJob(
+            name: "ordering",
+            actionKey: "record",
+            trigger: .once(at: Date(timeIntervalSince1970: 1))
+        ))
+
+        await scheduler.processDueJobs(now: Date())
+
+        let operations = await store.operations
+        #expect(Array(operations.suffix(2)) == ["saveJobs", "appendRun"])
+        #expect(try await scheduler.job(id: job.id)?.status == .completed)
+    }
+
+    @Test("Failed schedule persistence does not activate the in-memory job")
+    func failedScheduleDoesNotActivateJob() async throws {
+        let scheduler = AutomationScheduler(store: FailingSaveAutomationStore(), handlers: [
+            "record": ClosureAutomationHandler { _ in "ok" }
+        ])
+
+        do {
+            _ = try await scheduler.schedule(AutomationJob(
+                name: "not-persisted",
+                actionKey: "record",
+                trigger: .once(at: Date(timeIntervalSince1970: 1))
+            ))
+            Issue.record("Schedule unexpectedly succeeded")
+        } catch {}
+
+        #expect(try await scheduler.allJobs().isEmpty)
+    }
+
+    @Test("Replacing a running job is not overwritten by the old execution")
+    func replacementSurvivesRunningExecution() async throws {
+        let control = ExecutionControl()
+        let scheduler = AutomationScheduler(store: InMemoryAutomationStore(), handlers: [
+            "first": ClosureAutomationHandler { _ in
+                await control.markStarted()
+                await control.waitForRelease()
+                return "first"
+            },
+            "replacement": ClosureAutomationHandler { _ in "replacement" }
+        ])
+        let original = try await scheduler.schedule(AutomationJob(
+            name: "original",
+            actionKey: "first",
+            trigger: .once(at: Date(timeIntervalSince1970: 1))
+        ))
+        let execution = Task { await scheduler.processDueJobs(now: Date()) }
+        await control.waitForStarted()
+
+        var replacement = original
+        replacement.actionKey = "replacement"
+        replacement.nextRunAt = Date().addingTimeInterval(3_600)
+        _ = try await scheduler.schedule(replacement)
+        await control.release()
+        await execution.value
+
+        let stored = try await scheduler.job(id: original.id)
+        #expect(stored?.actionKey == "replacement")
+        #expect(stored?.status == .active)
+        #expect((stored?.nextRunAt ?? .distantPast) > Date())
+        #expect(stored?.runCount == 0)
+    }
+
+    @Test("Pausing a running job is not overwritten by completion")
+    func pauseSurvivesRunningExecution() async throws {
+        let control = ExecutionControl()
+        let scheduler = AutomationScheduler(store: InMemoryAutomationStore(), handlers: [
+            "record": ClosureAutomationHandler { _ in
+                await control.markStarted()
+                await control.waitForRelease()
+                return "ok"
+            }
+        ])
+        let job = try await scheduler.schedule(AutomationJob(
+            name: "pausable",
+            actionKey: "record",
+            trigger: .once(at: Date(timeIntervalSince1970: 1))
+        ))
+        let execution = Task { await scheduler.processDueJobs(now: Date()) }
+        await control.waitForStarted()
+
+        try await scheduler.pauseJob(id: job.id)
+        await control.release()
+        await execution.value
+
+        #expect(try await scheduler.job(id: job.id)?.status == .paused)
+    }
+
+    @Test("Stopping the scheduler leaves interrupted durable jobs recoverable")
+    func stoppedSchedulerLeavesJobRecoverable() async throws {
+        let control = ExecutionControl()
+        let scheduler = AutomationScheduler(store: InMemoryAutomationStore(), handlers: [
+            "record": ClosureAutomationHandler { _ in
+                await control.markStarted()
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                return "unreachable"
+            }
+        ], pollInterval: 0.05)
+        let job = try await scheduler.schedule(AutomationJob(
+            name: "recoverable",
+            actionKey: "record",
+            trigger: .once(at: Date(timeIntervalSince1970: 1))
+        ))
+
+        await scheduler.start()
+        await control.waitForStarted()
+        await scheduler.stop()
+
+        var recorded = false
+        for _ in 0..<100 {
+            if try await scheduler.runs(jobID: job.id).count == 1 {
+                recorded = true
+                break
+            }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        #expect(recorded)
+        let stored = try await scheduler.job(id: job.id)
+        #expect(stored?.status == .active)
+        #expect(stored?.nextRunAt != nil)
+        #expect(try await scheduler.runs(jobID: job.id).first?.status == .cancelled)
+    }
+
     @Test("External events activate matching jobs")
     func externalEvent() async throws {
         let recorder = RunRecorder()
@@ -155,4 +287,64 @@ struct ArchonAutomationTests {
 
         #expect(await recorder.jobIDs == [job.id])
     }
+}
+
+
+actor ExecutionControl {
+    private var started = false
+    private var released = false
+
+    func markStarted() {
+        started = true
+    }
+
+    func release() {
+        released = true
+    }
+
+    func waitForStarted() async {
+        while !started {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+
+    func waitForRelease() async {
+        while !released {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+}
+
+actor RecordingAutomationStore: AutomationStore {
+    private(set) var operations: [String] = []
+    private var jobs: [AutomationJob] = []
+    private var runs: [AutomationRun] = []
+
+    func loadJobs() async throws -> [AutomationJob] { jobs }
+
+    func saveJobs(_ jobs: [AutomationJob]) async throws {
+        operations.append("saveJobs")
+        self.jobs = jobs
+    }
+
+    func appendRun(_ run: AutomationRun) async throws {
+        operations.append("appendRun")
+        runs.append(run)
+    }
+
+    func loadRuns(jobID: String?, limit: Int) async throws -> [AutomationRun] {
+        Array(runs.filter { jobID == nil || $0.jobID == jobID }.prefix(limit))
+    }
+}
+
+actor FailingSaveAutomationStore: AutomationStore {
+    func loadJobs() async throws -> [AutomationJob] { [] }
+
+    func saveJobs(_ jobs: [AutomationJob]) async throws {
+        throw AutomationError.storeUnavailable("save failed")
+    }
+
+    func appendRun(_ run: AutomationRun) async throws {}
+
+    func loadRuns(jobID: String?, limit: Int) async throws -> [AutomationRun] { [] }
 }

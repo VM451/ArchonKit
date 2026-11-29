@@ -26,6 +26,8 @@ public actor AutomationScheduler {
     private let pollInterval: TimeInterval
 
     private var jobs: [String: AutomationJob] = [:]
+    private var jobEpochs: [String: Int] = [:]
+    private var nextJobEpoch = 0
     private var loaded = false
     private var loopTask: Task<Void, Never>?
     private var isProcessing = false
@@ -65,8 +67,10 @@ public actor AutomationScheduler {
         }
         valid.updatedAt = Date()
         try await ensureLoaded()
-        jobs[valid.id] = valid
-        try await persistJobs()
+        var prospective = jobs
+        prospective[valid.id] = valid
+        try await persistJobs(prospective)
+        _ = newEpoch(for: valid.id)
         return valid
     }
 
@@ -92,8 +96,10 @@ public actor AutomationScheduler {
             job.nextRunAt = initialNextRun(for: job.trigger)
         }
         job.updatedAt = Date()
-        jobs[id] = job
-        try await persistJobs()
+        var prospective = jobs
+        prospective[id] = job
+        try await persistJobs(prospective)
+        _ = newEpoch(for: id)
     }
 
     public func cancelJob(id: String) async throws {
@@ -102,8 +108,10 @@ public actor AutomationScheduler {
 
     public func deleteJob(id: String) async throws {
         try await ensureLoaded()
-        jobs.removeValue(forKey: id)
-        try await persistJobs()
+        var prospective = jobs
+        prospective.removeValue(forKey: id)
+        try await persistJobs(prospective)
+        _ = newEpoch(for: id)
     }
 
     public func runs(jobID: String? = nil, limit: Int = 100) async throws -> [AutomationRun] {
@@ -162,33 +170,51 @@ public actor AutomationScheduler {
             if current.triggerState[key] == nil {
                 current.triggerState[key] = timestamp
                 current.updatedAt = now
-                jobs[current.id] = current
-                try? await persistJobs()
+                var prospective = jobs
+                prospective[current.id] = current
+                try? await persistJobs(prospective)
                 continue
             }
 
             if current.triggerState[key] != timestamp {
-                current.triggerState[key] = timestamp
-                current.updatedAt = now
-                jobs[current.id] = current
-                try? await persistJobs()
-                await execute(current, reason: "fileChanged:\(path)", now: now)
+                await execute(
+                    current,
+                    reason: "fileChanged:\(path)",
+                    now: now,
+                    triggerStateUpdate: [key: timestamp]
+                )
             }
         }
     }
 
-    private func execute(_ job: AutomationJob, reason: String, now: Date) async {
-        guard var current = jobs[job.id], current.status == .active else { return }
+    private func execute(
+        _ job: AutomationJob,
+        reason: String,
+        now: Date,
+        triggerStateUpdate: [String: String] = [:]
+    ) async {
+        guard var actionJob = jobs[job.id], actionJob.status == .active else { return }
+        let epoch = jobEpochs[job.id]
+        if reason == "schedule" {
+            switch actionJob.trigger.kind {
+            case .once, .repeating:
+                guard let nextRunAt = actionJob.nextRunAt, nextRunAt <= now else { return }
+            case .fileChanged, .externalEvent:
+                return
+            }
+        }
+        actionJob.triggerState.merge(triggerStateUpdate) { _, new in new }
+
         let startedAt = Date()
         var status: AutomationRunStatus = .succeeded
         var output: String?
         var errorText: String?
 
         do {
-            guard let handler = handlers[current.actionKey] else {
-                throw AutomationError.missingHandler(current.actionKey)
+            guard let handler = handlers[actionJob.actionKey] else {
+                throw AutomationError.missingHandler(actionJob.actionKey)
             }
-            output = Self.boundedOutput(try await handler.perform(job: current))
+            output = Self.boundedOutput(try await handler.perform(job: actionJob))
         } catch is CancellationError {
             status = .cancelled
             errorText = "cancelled"
@@ -198,34 +224,8 @@ public actor AutomationScheduler {
         }
 
         let finishedAt = Date()
-        current.lastRunAt = startedAt
-        current.runCount += 1
-        current.lastError = errorText
-        current.updatedAt = finishedAt
-
-        switch current.trigger.kind {
-        case .once:
-            current.nextRunAt = nil
-            current.status = status == .succeeded ? .completed : (status == .cancelled ? .cancelled : .failed)
-        case .repeating:
-            if status != .cancelled {
-                current.status = .active
-                current.nextRunAt = nextRepeatingDate(after: now, current: current.nextRunAt, interval: current.trigger.interval ?? 0)
-            } else {
-                current.status = .cancelled
-                current.nextRunAt = nil
-            }
-        case .fileChanged, .externalEvent:
-            if status != .cancelled {
-                current.status = .active
-            } else {
-                current.status = .cancelled
-            }
-        }
-
-        jobs[current.id] = current
         let run = AutomationRun(
-            jobID: current.id,
+            jobID: actionJob.id,
             startedAt: startedAt,
             finishedAt: finishedAt,
             status: status,
@@ -233,8 +233,47 @@ public actor AutomationScheduler {
             output: output,
             error: errorText
         )
-        try? await store.appendRun(run)
-        try? await persistJobs()
+
+        guard var completed = jobs[actionJob.id], jobEpochs[actionJob.id] == epoch else {
+            try? await store.appendRun(run)
+            return
+        }
+
+        completed.lastRunAt = startedAt
+        completed.runCount += 1
+        completed.lastError = errorText
+        completed.updatedAt = finishedAt
+
+        if status == .cancelled {
+            completed.status = .active
+        } else {
+            completed.triggerState.merge(triggerStateUpdate) { _, new in new }
+            switch completed.trigger.kind {
+            case .once:
+                completed.nextRunAt = nil
+                completed.status = status == .succeeded ? .completed : .failed
+            case .repeating:
+                completed.status = .active
+                completed.nextRunAt = nextRepeatingDate(
+                    after: now,
+                    current: actionJob.nextRunAt,
+                    interval: completed.trigger.interval ?? 0
+                )
+            case .fileChanged, .externalEvent:
+                completed.status = .active
+            }
+        }
+
+        var prospective = jobs
+        prospective[completed.id] = completed
+        do {
+            try await persistJobs(prospective)
+            try? await store.appendRun(run)
+        } catch {
+            // Keep the durable job due when its completion state cannot be
+            // persisted. Appending only a run record would make recovery less
+            // visible without making the side effect exactly-once.
+        }
     }
 
     private func nextRepeatingDate(after now: Date, current: Date?, interval: TimeInterval) -> Date? {
@@ -261,20 +300,36 @@ public actor AutomationScheduler {
         job.status = status
         job.updatedAt = Date()
         if status == .cancelled { job.nextRunAt = nil }
-        jobs[jobID] = job
-        try await persistJobs()
+        var prospective = jobs
+        prospective[jobID] = job
+        try await persistJobs(prospective)
+        _ = newEpoch(for: jobID)
     }
 
     private func ensureLoaded() async throws {
         guard !loaded else { return }
         for job in try await store.loadJobs() {
             jobs[job.id] = job
+            ensureEpoch(for: job.id)
         }
         loaded = true
     }
 
-    private func persistJobs() async throws {
-        try await store.saveJobs(Array(jobs.values))
+    private func persistJobs(_ prospective: [String: AutomationJob]) async throws {
+        try await store.saveJobs(Array(prospective.values))
+        jobs = prospective
+    }
+
+    private func ensureEpoch(for id: String) {
+        if jobEpochs[id] == nil {
+            _ = newEpoch(for: id)
+        }
+    }
+
+    private func newEpoch(for id: String) -> Int {
+        nextJobEpoch += 1
+        jobEpochs[id] = nextJobEpoch
+        return nextJobEpoch
     }
 
     private func modificationDate(path: String) -> Date? {
