@@ -93,7 +93,7 @@ public final class ModelLibraryViewModel: ObservableObject {
     /// Records deterministic download progress clamped to 0...1. Out-of-range
     /// values from transfer callbacks fail closed to the nearest bound.
     public func recordProgress(variantID: String, value: Double) {
-        progress[variantID] = min(max(value, 0), 1)
+        progress[variantID] = value.isNaN ? 0 : min(max(value, 0), 1)
     }
 
     /// Records the latest attempt snapshot for a variant.
@@ -162,8 +162,9 @@ public final class ModelLibraryViewModel: ObservableObject {
                     break
                 }
             }
-        } catch is CancellationError {
+        } catch let error where error is CancellationError || (error as? ArchonModelsError) == .cancelled {
             progress.removeValue(forKey: request.variant.id)
+            attempts.removeValue(forKey: request.variant.id)
         } catch {
             lastError = error.localizedDescription
             userVisibleError = Self.redactedMessage(for: error)
