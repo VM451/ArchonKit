@@ -314,7 +314,8 @@ public actor ArchonClient: CoreMemoryManager, MemoryAgentTool {
             runId: runId,
             includeDeleted: config.retrievalPolicy.includeDeleted
         )
-        let requestedLimit = limit ?? config.retrievalPolicy.maximumResults
+        // An implicit limit must stay inside the store's 500-row page cap.
+        let requestedLimit = limit ?? min(config.retrievalPolicy.maximumResults, 500)
         let boundedLimit = min(requestedLimit, config.retrievalPolicy.maximumResults)
         return try await vectorStore.fetchAll(filters: filter, limit: boundedLimit, offset: offset)
     }
@@ -388,7 +389,8 @@ public actor ArchonClient: CoreMemoryManager, MemoryAgentTool {
         schedule: Bool
     ) async throws {
         let existing = try await vectorStore.fetchAll(
-            filters: MemoryFilter(userId: userId, agentId: agentId, runId: runId),
+            // activeAt: nil so superseded versions tombstoned below are audited too.
+            filters: MemoryFilter(userId: userId, agentId: agentId, runId: runId, activeAt: nil),
             limit: nil,
             offset: nil
         )
@@ -445,7 +447,8 @@ public actor ArchonClient: CoreMemoryManager, MemoryAgentTool {
         runId: String? = nil
     ) async throws -> Data {
         let memories = try await vectorStore.fetchAll(
-            filters: MemoryFilter(userId: userId, agentId: agentId, runId: runId, includeDeleted: true),
+            // activeAt: nil keeps superseded and expired versions in the backup.
+            filters: MemoryFilter(userId: userId, agentId: agentId, runId: runId, includeDeleted: true, activeAt: nil),
             limit: nil,
             offset: nil
         )
@@ -793,6 +796,7 @@ public actor ArchonClient: CoreMemoryManager, MemoryAgentTool {
                 return nil
             }
             if let providerID = filter.providerID, insight.providerID != providerID { return nil }
+            if let sourceID = filter.sourceID, !insight.sourceIDs.contains(sourceID) { return nil }
             if !filter.kinds.isEmpty, !filter.kinds.contains(insight.kind) { return nil }
             if let minimumConfidence = filter.minimumConfidence, insight.confidence < minimumConfidence { return nil }
             if let asOf = filter.asOf,
