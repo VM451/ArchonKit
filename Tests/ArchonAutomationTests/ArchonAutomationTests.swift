@@ -268,6 +268,35 @@ struct ArchonAutomationTests {
         #expect(try await scheduler.runs(jobID: job.id).first?.status == .cancelled)
     }
 
+
+    @Test("Concurrent external events do not duplicate an in-flight job")
+    func concurrentExternalEventsAreSingleFlight() async throws {
+        let control = ExecutionControl()
+        let recorder = RunRecorder()
+        let scheduler = AutomationScheduler(store: InMemoryAutomationStore(), handlers: [
+            "record": ClosureAutomationHandler { job in
+                await control.markStarted()
+                await recorder.record(job.id)
+                await control.waitForRelease()
+                return "ok"
+            }
+        ])
+        let job = try await scheduler.schedule(AutomationJob(
+            name: "single-flight",
+            actionKey: "record",
+            trigger: .externalEvent(named: "event")
+        ))
+
+        let first = Task { await scheduler.emitEvent(named: "event") }
+        await control.waitForStarted()
+        let second = Task { await scheduler.emitEvent(named: "event") }
+        await second.value
+        await control.release()
+        await first.value
+
+        #expect(await recorder.jobIDs == [job.id])
+    }
+
     @Test("External events activate matching jobs")
     func externalEvent() async throws {
         let recorder = RunRecorder()

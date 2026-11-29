@@ -31,6 +31,7 @@ public actor AutomationScheduler {
     private var loaded = false
     private var loopTask: Task<Void, Never>?
     private var isProcessing = false
+    private var runningJobIDs: Set<String> = []
 
     public init(
         store: any AutomationStore,
@@ -194,6 +195,9 @@ public actor AutomationScheduler {
         triggerStateUpdate: [String: String] = [:]
     ) async {
         guard var actionJob = jobs[job.id], actionJob.status == .active else { return }
+        guard !runningJobIDs.contains(actionJob.id) else { return }
+        runningJobIDs.insert(actionJob.id)
+        defer { runningJobIDs.remove(actionJob.id) }
         let epoch = jobEpochs[job.id]
         if reason == "schedule" {
             switch actionJob.trigger.kind {
