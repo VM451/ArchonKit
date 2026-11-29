@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="128" height="128" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonConnect product logo</title>
+  <desc id="desc">An interlocking connector mark representing permissioned MCP tools, resources, prompts, and transports.</desc>
+
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+  <g id="product-mark">
+
+    <path d="M56 72 47 63a16 16 0 0 1 0-22l5-5a16 16 0 0 1 22 0l8 8" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <path d="M72 56 81 65a16 16 0 0 1 0 22l-5 5a16 16 0 0 1-22 0l-8-8" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <path d="M54 74 74 54" fill="none" stroke="#7C8CFF" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>
