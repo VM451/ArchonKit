@@ -316,6 +316,10 @@ struct VerificationApplePlatformServicesTests {
         #expect(FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appendingPathComponent("outside.txt").path) == false)
     }
 
+    // Platform note: macOS only. In an unhosted iOS-simulator test bundle UIPasteboard has no
+    // pasteboard service (XPC connection invalidated) and the call never returns, so the iOS
+    // path is an environment limitation recorded in Documentation/verification/ArchonAgent.md.
+    #if os(macOS)
     @Test("NativeSystemControlService clipboard round-trips through the real pasteboard")
     func nativeClipboardRoundTrip() async throws {
         let system: any SystemControlServiceProtocol = NativeApplePlatformServices().systemControl
@@ -325,4 +329,5 @@ struct VerificationApplePlatformServicesTests {
         #expect(try await system.getClipboard() == token)
         if previous != "Clipboard is empty." { _ = try await system.setClipboard(text: previous) }
     }
+    #endif
 }
