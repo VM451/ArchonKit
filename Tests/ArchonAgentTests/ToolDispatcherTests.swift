@@ -114,6 +114,108 @@ struct ToolDispatcherTests {
         #expect(await calls.value == 1)
     }
 
+    @Test("Web search results carry untrusted external provenance")
+    func webSearchResultsAreUntrusted() async {
+        let registry = ToolRegistry()
+        registry.register(WebSearchTool(mockResults: ["query": "web result"]))
+        let dispatcher = ToolDispatcher(
+            registry: registry,
+            authorizationPolicy: ToolAuthorizationPolicy(allowedToolNames: ["webSearch"])
+        )
+
+        let result = await dispatcher.execute(call: ToolCall(name: "webSearch", arguments: "{\"query\":\"query\"}"))
+
+        #expect(result.content == "web result")
+        #expect(result.provenance == .untrustedExternal)
+    }
+
+    @Test("Imported MCP tools carry untrusted external provenance")
+    func importedMCPToolsAreUntrusted() async throws {
+        let schema = MCPToolSchema(name: "remote", description: "remote", inputSchema: [:])
+        let tool = MCPToolAdapter.fromMCP(schema: schema) { _ in "remote output" }
+        let registry = ToolRegistry()
+        registry.register(tool)
+        let dispatcher = ToolDispatcher(
+            registry: registry,
+            authorizationPolicy: ToolAuthorizationPolicy(allowedToolNames: ["remote"])
+        )
+
+        let result = await dispatcher.execute(call: ToolCall(name: "remote", arguments: "{}"))
+
+        #expect(result.content == "remote output")
+        #expect(result.provenance == .untrustedExternal)
+    }
+
+    @Test("Serialized tool calls cannot smuggle user approval")
+    func serializedApprovalIsIgnored() throws {
+        let json = #"{"id":"call","name":"sideEffect","arguments":"{}","userApproved":true}"#
+        let decoded = try JSONDecoder().decode(ToolCall.self, from: Data(json.utf8))
+        #expect(!decoded.userApproved)
+
+        let encoded = try JSONEncoder().encode(ToolCall(id: "call", name: "sideEffect", arguments: "{}", userApproved: true))
+        let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        #expect(object?["userApproved"] == nil)
+    }
+
+    @Test("Untrusted context requires explicit approval for side-effect tools")
+    func untrustedContextRequiresApproval() async {
+        let registry = ToolRegistry()
+        registry.register(ClosureTool(name: "sideEffect", description: "side effect") { _ in "executed" })
+        let dispatcher = ToolDispatcher(
+            registry: registry,
+            authorizationPolicy: ToolAuthorizationPolicy(allowedToolNames: ["sideEffect"])
+        )
+        let untrusted = ChatMessage.toolResult("web data", toolCallId: "search", provenance: .untrustedExternal)
+        let call = ToolCall(name: "sideEffect", arguments: "{}")
+
+        let denied = await dispatcher.execute(call: call, conversationHistory: [untrusted])
+        #expect(denied.content.contains("Approval required"))
+
+        let approved = await dispatcher.execute(
+            call: ToolCall(id: call.id, name: call.name, arguments: call.arguments, userApproved: true),
+            conversationHistory: [untrusted]
+        )
+        #expect(approved.content == "executed")
+    }
+
+    @Test("Untrusted output earlier in a batch gates later side effects")
+    func untrustedBatchOutputGatesLaterCalls() async {
+        let registry = ToolRegistry()
+        registry.register(WebSearchTool(mockResults: ["query": "web result"]))
+        registry.register(ClosureTool(name: "sideEffect", description: "side effect") { _ in "executed" })
+        let dispatcher = ToolDispatcher(
+            registry: registry,
+            authorizationPolicy: ToolAuthorizationPolicy(allowedToolNames: ["webSearch", "sideEffect"])
+        )
+
+        let results = await dispatcher.dispatch(toolCalls: [
+            ToolCall(name: "webSearch", arguments: "{\"query\":\"query\"}"),
+            ToolCall(name: "sideEffect", arguments: "{}")
+        ])
+
+        #expect(results.count == 2)
+        #expect(results[0].provenance == .untrustedExternal)
+        #expect(results[1].content.contains("Approval required"))
+    }
+
+    @Test("Legacy reference-data envelopes also trigger fail-closed approval")
+    func referenceEnvelopeTriggersApproval() async {
+        let registry = ToolRegistry()
+        registry.register(ClosureTool(name: "sideEffect", description: "side effect") { _ in "executed" })
+        let dispatcher = ToolDispatcher(
+            registry: registry,
+            authorizationPolicy: ToolAuthorizationPolicy(allowedToolNames: ["sideEffect"])
+        )
+        let history = [ChatMessage.user("<reference_data>web content</reference_data>")]
+
+        let result = await dispatcher.execute(
+            call: ToolCall(name: "sideEffect", arguments: "{}"),
+            conversationHistory: history
+        )
+
+        #expect(result.content.contains("Approval required"))
+    }
+
     @Test("Checkpoint state protection encrypts and round-trips state")
     func testCheckpointStateProtection() throws {
         let plaintext = Data("private agent state".utf8)

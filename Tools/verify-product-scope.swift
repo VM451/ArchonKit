@@ -44,12 +44,14 @@ private let expectedDependencies: [String: Set<String>] = [
     "ArchonSandbox": ["ArchonCore"],
     "ArchonConnect": ["ArchonCore", "MCP@swift-sdk"],
     "ArchonComputerUse": ["ArchonCore"],
+    "ArchonVision": ["ArchonCore"],
+    "ArchonAutomation": ["ArchonCore"],
     "ArchonModelsUI": ["ArchonCore", "ArchonModels"],
     "ArchonInference": ["ArchonCore", "ArchonModels", "ArchonAgent", "LlamaFramework", "CoreAILM@coreai-models"],
     "ArchonFull": [
         "ArchonCore", "ArchonModels", "ArchonAgent", "ArchonContext",
         "ArchonMemory", "ArchonSearch", "ArchonSandbox", "ArchonConnect",
-        "ArchonComputerUse", "ArchonModelsUI"
+        "ArchonComputerUse", "ArchonVision", "ArchonAutomation", "ArchonModelsUI"
     ],
     "ArchonModelCLI": ["ArchonAgent", "ArchonModels", "ArgumentParser@swift-argument-parser"],
     "ArchonExampleApp": ["ArchonAgent", "ArchonModels", "ArchonModelsUI"]

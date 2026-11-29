@@ -44,29 +44,40 @@ public struct ToolDispatcher: Sendable {
     public let registry: ToolRegistry
     public let authorizationPolicy: ToolAuthorizationPolicy
     public let effectLedger: (any ToolEffectLedger)?
+    /// When true, side-effecting tools require host/user approval if the
+    /// visible conversation includes untrusted external content. Read-only
+    /// tools remain governed only by the base authorization policy.
+    public let untrustedContextRequiresApproval: Bool
 
     public init(
         registry: ToolRegistry = ToolRegistry(),
         authorizationPolicy: ToolAuthorizationPolicy = ToolAuthorizationPolicy(),
-        effectLedger: (any ToolEffectLedger)? = nil
+        effectLedger: (any ToolEffectLedger)? = nil,
+        untrustedContextRequiresApproval: Bool = true
     ) {
         self.registry = registry
         self.authorizationPolicy = authorizationPolicy
         self.effectLedger = effectLedger
+        self.untrustedContextRequiresApproval = untrustedContextRequiresApproval
     }
 
     /// Dispatches a batch of tool calls and returns results mapped by call ID.
-    public func dispatch(toolCalls: [ToolCall]) async -> [ChatMessage] {
+    /// Untrusted output produced earlier in the batch is visible to later
+    /// authorization decisions even before the host appends it to persistent
+    /// conversation history.
+    public func dispatch(toolCalls: [ToolCall], conversationHistory: [ChatMessage] = []) async -> [ChatMessage] {
         var results: [ChatMessage] = []
+        var effectiveHistory = conversationHistory
         for call in toolCalls {
-            let resultMessage = await execute(call: call)
+            let resultMessage = await execute(call: call, conversationHistory: effectiveHistory)
             results.append(resultMessage)
+            effectiveHistory.append(resultMessage)
         }
         return results
     }
 
     /// Safely executes a single tool call with error recovery.
-    public func execute(call: ToolCall) async -> ChatMessage {
+    public func execute(call: ToolCall, conversationHistory: [ChatMessage] = []) async -> ChatMessage {
         guard let tool = registry.tool(named: call.name) else {
             return ChatMessage.toolResult("Error: Tool '\(call.name)' is not registered.", toolCallId: call.id)
         }
@@ -76,12 +87,21 @@ public struct ToolDispatcher: Sendable {
                 toolCallId: call.id
             )
         }
+        if untrustedContextRequiresApproval,
+           tool.authorizationRequirement == .explicitApproval,
+           containsUntrustedExternalContent(conversationHistory),
+           !call.userApproved {
+            return ChatMessage.toolResult(
+                "Approval required for tool '\(call.name)' because the conversation contains untrusted external content. Show the exact call to the user and retry with host-controlled approval.",
+                toolCallId: call.id
+            )
+        }
 
         if let effectLedger {
             do {
                 switch try await effectLedger.reserve(callID: call.id, toolName: call.name) {
                 case .replay(let receipt):
-                    return ChatMessage.toolResult(receipt.output, toolCallId: call.id)
+                    return ChatMessage.toolResult(receipt.output, toolCallId: call.id, provenance: tool.outputProvenance)
                 case .inFlight:
                     return ChatMessage.toolResult("Tool call is already executing.", toolCallId: call.id)
                 case .execute:
@@ -102,13 +122,19 @@ public struct ToolDispatcher: Sendable {
                     output: output
                 ))
             }
-            return ChatMessage.toolResult(output, toolCallId: call.id)
+            return ChatMessage.toolResult(output, toolCallId: call.id, provenance: tool.outputProvenance)
         } catch {
             if let effectLedger {
                 try? await effectLedger.release(callID: call.id)
             }
             let reason = (error as? ToolValidationError)?.errorDescription ?? "The tool failed without exposing internal details."
             return ChatMessage.toolResult("Execution Error in '\(call.name)': \(reason)", toolCallId: call.id)
+        }
+    }
+
+    private func containsUntrustedExternalContent(_ history: [ChatMessage]) -> Bool {
+        history.contains { message in
+            message.isUntrustedExternalContent || message.content.contains("<reference_data>")
         }
     }
 

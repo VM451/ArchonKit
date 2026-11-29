@@ -513,6 +513,8 @@ scores and remain provisional until consuming-app and device evidence exists.
 | `ArchonSandbox` | SDK | 5 | 5 | 4 | 4 | 5 | **93** | None recorded | Medium | BUILD safety boundary |
 | `ArchonConnect` | SDK | 4 | 5 | 4 | 4 | 5 | **88** | None recorded | Medium | ADAPT official SDK; conformance open |
 | `ArchonComputerUse` | SDK | 5 | 5 | 3 | 4 | 5 | **89** | None recorded | Low | BUILD semantic controller; app validation open |
+| `ArchonVision` | SDK | 4 | 5 | 3 | 4 | 5 | **84** | None recorded | Low | BUILD perception boundary; device capture validation open |
+| `ArchonAutomation` | SDK | 4 | 5 | 4 | 4 | 5 | **88** | None recorded | Low | BUILD durable scheduler; OS-background validation open |
 | `ArchonModelsUI` | SDK | 4 | 5 | 3 | 4 | 4 | **81** | None recorded | Low | BUILD SwiftUI surface; app validation open |
 | `ArchonFull` | SDK facade | 5 | 5 | 4 | 5 | 5 | **96** | None recorded | Medium | REUSE facade; no duplicated logic |
 | `archon-model` | Developer CLI | 3 | 3 | 4 | 4 | 3 | **67** | None recorded | Medium | BUILD validation/tooling surface |

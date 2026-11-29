@@ -10,8 +10,9 @@
 
 ArchonKit is a modular, local-first Swift SDK for building native AI features
 on Apple platforms. It covers model lifecycle, agent graphs, context assembly,
-durable memory, search, sandboxed tools, MCP, semantic computer use, inference,
-and SwiftUI model surfaces as independently adoptable SwiftPM products.
+durable memory, search, sandboxed tools, MCP, semantic computer use, visual
+perception, durable automation, inference, and SwiftUI model surfaces as
+independently adoptable SwiftPM products.
 
 Import only the modules your app needs. Credentials, entitlements, permissions,
 and external-service decisions stay with the consuming application.
@@ -35,6 +36,8 @@ product live in [`assets/products/`](assets/products/).
 | <img src="./assets/products/icons/archon-sandbox.svg" width="36" alt="ArchonSandbox logo"> | [`ArchonSandbox`](Documentation/reference/products/sandbox.md) | Capability-restricted WebKit workspaces |
 | <img src="./assets/products/icons/archon-connect.svg" width="36" alt="ArchonConnect logo"> | [`ArchonConnect`](Documentation/reference/products/connect.md) | Permissioned MCP tools and transports |
 | <img src="./assets/products/icons/archon-computer-use.svg" width="36" alt="ArchonComputerUse logo"> | [`ArchonComputerUse`](Documentation/reference/products/computer-use.md) | Semantic host actions and approvals |
+| <img src="./assets/products/icons/archon-vision.svg" width="36" alt="ArchonVision logo"> | [`ArchonVision`](Documentation/reference/products/vision.md) | Visual frames, OCR, labels, and screen capture |
+| <img src="./assets/products/icons/archon-automation.svg" width="36" alt="ArchonAutomation logo"> | [`ArchonAutomation`](Documentation/reference/products/automation.md) | Durable schedules, triggers, and recovery |
 | <img src="./assets/products/icons/archon-models-ui.svg" width="36" alt="ArchonModelsUI logo"> | [`ArchonModelsUI`](Documentation/reference/products/models-ui.md) | SwiftUI model browser and library |
 | <img src="./assets/products/icons/archon-inference.svg" width="36" alt="ArchonInference logo"> | [`ArchonInference`](Documentation/reference/products/inference.md) | Optional on-device inference selection |
 | <img src="./assets/products/icons/archon-full.svg" width="36" alt="ArchonFull logo"> | [`ArchonFull`](Documentation/reference/products/full.md) | Convenience umbrella re-export |

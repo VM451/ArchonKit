@@ -41,6 +41,8 @@ let package = Package(
         .library(name: "ArchonSandbox", targets: ["ArchonSandbox"]),
         .library(name: "ArchonConnect", targets: ["ArchonConnect"]),
         .library(name: "ArchonComputerUse", targets: ["ArchonComputerUse"]),
+        .library(name: "ArchonVision", targets: ["ArchonVision"]),
+        .library(name: "ArchonAutomation", targets: ["ArchonAutomation"]),
         .library(name: "ArchonModelsUI", targets: ["ArchonModelsUI"]),
         .library(name: "ArchonInference", targets: ["ArchonInference"]),
         .library(name: "ArchonFull", targets: ["ArchonFull"]),
@@ -92,6 +94,18 @@ let package = Package(
             name: "ArchonComputerUse",
             dependencies: ["ArchonCore"],
             path: "Sources/ArchonComputerUse",
+            swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
+        ),
+        .target(
+            name: "ArchonVision",
+            dependencies: ["ArchonCore"],
+            path: "Sources/ArchonVision",
+            swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
+        ),
+        .target(
+            name: "ArchonAutomation",
+            dependencies: ["ArchonCore"],
+            path: "Sources/ArchonAutomation",
             swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
         ),
         .macro(
@@ -191,6 +205,8 @@ let package = Package(
                 "ArchonSandbox",
                 "ArchonConnect",
                 "ArchonComputerUse",
+                "ArchonVision",
+                "ArchonAutomation",
                 "ArchonModelsUI"
             ],
             path: "Sources/ArchonFull",
@@ -243,6 +259,18 @@ let package = Package(
             name: "ArchonComputerUseTests",
             dependencies: ["ArchonComputerUse", "ArchonCore"],
             path: "Tests/ArchonComputerUseTests",
+            swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
+        ),
+        .testTarget(
+            name: "ArchonVisionTests",
+            dependencies: ["ArchonVision"],
+            path: "Tests/ArchonVisionTests",
+            swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
+        ),
+        .testTarget(
+            name: "ArchonAutomationTests",
+            dependencies: ["ArchonAutomation"],
+            path: "Tests/ArchonAutomationTests",
             swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
         ),
         .testTarget(

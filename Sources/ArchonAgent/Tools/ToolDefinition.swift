@@ -172,7 +172,15 @@ private enum ToolSchemaValidator {
 public protocol Tool: Sendable {
     var definition: ToolDefinition { get }
     var authorizationRequirement: ToolAuthorizationRequirement { get }
+    /// Provenance attached to successful tool results. Web and document tools
+    /// override this as untrusted external content; ordinary host tools use
+    /// the default tool provenance.
+    var outputProvenance: MessageProvenance { get }
     func call(argumentsJSON: String) async throws -> String
+}
+
+public extension Tool {
+    var outputProvenance: MessageProvenance { .tool }
 }
 
 /// Closure-based Tool implementation.

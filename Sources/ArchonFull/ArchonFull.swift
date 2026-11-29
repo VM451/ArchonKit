@@ -7,4 +7,6 @@
 @_exported import ArchonSandbox
 @_exported import ArchonConnect
 @_exported import ArchonComputerUse
+@_exported import ArchonVision
+@_exported import ArchonAutomation
 @_exported import ArchonModelsUI

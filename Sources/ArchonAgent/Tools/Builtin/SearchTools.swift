@@ -121,3 +121,11 @@ public struct DeepResearchAgentTool: Tool {
         return try await researchHandler(query, maxDepth, maxPages)
     }
 }
+
+public extension WebContentsTool {
+    var outputProvenance: MessageProvenance { .untrustedExternal }
+}
+
+public extension DeepResearchAgentTool {
+    var outputProvenance: MessageProvenance { .untrustedExternal }
+}

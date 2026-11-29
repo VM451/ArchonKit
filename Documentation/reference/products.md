@@ -17,6 +17,8 @@ unnecessary dependencies.
 | [`ArchonSandbox`](products/sandbox.md) | Capability-restricted WebKit workspaces, DOM/JS bridge, workspace sync, and audit events | In-process WebKit is not VM isolation |
 | [`ArchonConnect`](products/connect.md) | MCP tools, resources, prompts, JSON-RPC/streamable HTTP, and permissions | Host resolves credentials and server lifecycle |
 | [`ArchonComputerUse`](products/computer-use.md) | Semantic snapshots, risk checks, host actions, and postconditions | Host supplies observations and side effects |
+| [`ArchonVision`](products/vision.md) | Visual frames, local OCR/image labels, and macOS screen capture | Host owns capture consent and permissions |
+| [`ArchonAutomation`](products/automation.md) | Durable schedules, file/external triggers, recovery, and run records | Host owns OS activation and side effects |
 | [`ArchonModelsUI`](products/models-ui.md) | SwiftUI model library, discovery, detail, storage, and download surfaces | Uses the host-registered `ModelLibrary` |
 | [`ArchonFull`](products/full.md) | Convenient import of the base SDK family | Facade only; excludes optional adapters |
 

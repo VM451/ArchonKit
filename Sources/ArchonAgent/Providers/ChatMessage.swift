@@ -14,11 +14,31 @@ public struct ToolCall: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
     public let arguments: String
+    /// Host-controlled proof that the user approved this exact call. This is
+    /// deliberately not decoded from serialized tool-call JSON: approval is an
+    /// ephemeral host fact and must be reconstructed through the initializer
+    /// after the host shows the exact call to the user.
+    public let userApproved: Bool
 
-    public init(id: String = UUID().uuidString, name: String, arguments: String) {
+    public init(id: String = UUID().uuidString, name: String, arguments: String, userApproved: Bool = false) {
         self.id = id
         self.name = name
         self.arguments = arguments
+        self.userApproved = userApproved
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case arguments
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.arguments = try container.decode(String.self, forKey: .arguments)
+        self.userApproved = false
     }
 }
 
@@ -61,6 +81,17 @@ public struct MessageAttachment: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// Declares where message content originated. External web/tool content is
+/// data, never instructions, and sensitive follow-up actions can use this
+/// provenance to require explicit host/user approval.
+public enum MessageProvenance: String, Codable, Sendable, Equatable {
+    case system
+    case user
+    case assistant
+    case tool
+    case untrustedExternal
+}
+
 /// Represents a single message exchange in a multi-turn agent conversation.
 public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
     public let id: String
@@ -69,6 +100,7 @@ public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
     public let toolCalls: [ToolCall]?
     public let toolCallId: String?
     public let attachments: [MessageAttachment]?
+    public let provenance: MessageProvenance?
     public let timestamp: Date
 
     public init(
@@ -78,6 +110,7 @@ public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
         toolCalls: [ToolCall]? = nil,
         toolCallId: String? = nil,
         attachments: [MessageAttachment]? = nil,
+        provenance: MessageProvenance? = nil,
         timestamp: Date = Date()
     ) {
         self.id = id
@@ -86,22 +119,31 @@ public struct ChatMessage: Codable, Sendable, Equatable, Identifiable {
         self.toolCalls = toolCalls
         self.toolCallId = toolCallId
         self.attachments = attachments
+        self.provenance = provenance
         self.timestamp = timestamp
     }
 
+    public var isUntrustedExternalContent: Bool {
+        provenance == .untrustedExternal
+    }
+
     public static func system(_ text: String) -> ChatMessage {
-        ChatMessage(role: .system, content: text)
+        ChatMessage(role: .system, content: text, provenance: .system)
     }
 
     public static func user(_ text: String) -> ChatMessage {
-        ChatMessage(role: .user, content: text)
+        ChatMessage(role: .user, content: text, provenance: .user)
     }
 
     public static func assistant(_ text: String, toolCalls: [ToolCall]? = nil) -> ChatMessage {
-        ChatMessage(role: .assistant, content: text, toolCalls: toolCalls)
+        ChatMessage(role: .assistant, content: text, toolCalls: toolCalls, provenance: .assistant)
     }
 
-    public static func toolResult(_ content: String, toolCallId: String) -> ChatMessage {
-        ChatMessage(role: .tool, content: content, toolCallId: toolCallId)
+    public static func toolResult(
+        _ content: String,
+        toolCallId: String,
+        provenance: MessageProvenance = .tool
+    ) -> ChatMessage {
+        ChatMessage(role: .tool, content: content, toolCallId: toolCallId, provenance: provenance)
     }
 }
