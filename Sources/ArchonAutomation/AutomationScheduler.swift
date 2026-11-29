@@ -176,7 +176,7 @@ public actor AutomationScheduler {
             let key = "modificationDate"
             let timestamp = modificationDate(path: path)
                 .map { String($0.timeIntervalSince1970) } ?? "missing"
-            guard var current = jobs[job.id] else { continue }
+            guard let current = jobs[job.id] else { continue }
 
             if current.triggerState[key] == nil {
                 try? await withJobMutationLock {
@@ -298,11 +298,16 @@ public actor AutomationScheduler {
     }
 
     private func nextRepeatingDate(after now: Date, current: Date?, interval: TimeInterval) -> Date? {
-        guard interval > 0 else { return nil }
-        var next = current ?? now
-        repeat {
-            next.addTimeInterval(interval)
-        } while next <= now
+        guard interval.isFinite, interval > 0 else { return nil }
+        let base = current ?? now
+        var next = base.addingTimeInterval(interval)
+        if next <= now {
+            let elapsedSlots = (now.timeIntervalSince(base) / interval).rounded(.down)
+            next = base.addingTimeInterval((elapsedSlots + 1) * interval)
+            if next <= now { next = next.addingTimeInterval(interval) }
+            // Intervals below Date's resolution cannot advance past `now`.
+            if next <= now { next = Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.nextUp) }
+        }
         return next
     }
 
