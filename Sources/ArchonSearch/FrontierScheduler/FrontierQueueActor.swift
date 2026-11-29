@@ -345,8 +345,10 @@ public actor FrontierQueueActor {
         while true {
             try Task.checkCancellation()
             // Fetch next pending node sorted by priority desc, addedAt asc
-            var descriptor = FetchDescriptor<CrawlNode>()
-            descriptor.fetchLimit = 50 // Fetch a batch to scan
+            let pendingStatus = CrawlStatus.pending.rawValue
+            let descriptor = FetchDescriptor<CrawlNode>(
+                predicate: #Predicate { $0.statusValue == pendingStatus }
+            )
 
             let nodes = try modelContext.fetch(descriptor)
 

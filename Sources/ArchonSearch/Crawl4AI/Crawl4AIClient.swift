@@ -81,6 +81,7 @@ public actor Crawl4AIClient: Sendable {
 
     /// Checks the health and schema readiness of the Crawl4AI microservice.
     public func checkHealth() async -> Bool {
+        guard (try? ensureNetworkAllowed()) != nil else { return false }
         let paths = ["healthz", "schema"]
         for path in paths {
             guard let url = URL(string: path, relativeTo: endpoint)?.absoluteURL else { continue }

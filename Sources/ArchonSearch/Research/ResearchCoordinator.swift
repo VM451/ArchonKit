@@ -42,7 +42,7 @@ public actor ResearchCoordinator: Sendable {
         var visitedURLs = Set<URL>()
         var pendingQueries = [topic, "\(topic) overview", "\(topic) analysis", "\(topic) latest"]
 
-        for round in 1...opts.maxRounds {
+        for round in 1...max(1, opts.maxRounds) {
             try Task.checkCancellation()
             if Date().timeIntervalSince(startTime) >= opts.timeout { break }
             guard !pendingQueries.isEmpty, collectedSources.count < opts.maxDocuments else { break }

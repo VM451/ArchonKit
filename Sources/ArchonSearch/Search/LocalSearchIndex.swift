@@ -83,7 +83,7 @@ public actor LocalSearchIndex {
     }
 
     public func rebuild(_ newDocuments: [LocalSearchDocument]) throws {
-        documents = Dictionary(uniqueKeysWithValues: newDocuments.map { ($0.id, $0) })
+        documents = Dictionary(newDocuments.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         try persist()
     }
 

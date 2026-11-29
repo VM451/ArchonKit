@@ -73,7 +73,7 @@ extension ArchonSearch {
                             // rendered escalation here — snippets fan out over many
                             // URLs and must stay on the cheap static path.
                             let body = HeuristicArticleExtractor().extractArticle(from: html, url: url)?.text ?? text
-                            let snippet = try await core.extractRelevantContext(from: body, query: q, maxCharacters: boundedSnippetCharacters)
+                            let snippet = String(try await core.extractRelevantContext(from: body, query: q, maxCharacters: boundedSnippetCharacters).prefix(boundedSnippetCharacters))
                             let highlightContext = try await core.extractRelevantContext(from: body, query: q, maxCharacters: boundedHighlightCount * 300)
                             let highlights = HTMLContentExtractor.highlights(from: highlightContext, maxHighlights: boundedHighlightCount)
                             return .completed(IndexedSearchResult(index: index, result: SearchResult(url: url, title: title, snippet: snippet, highlights: highlights)))
@@ -117,7 +117,7 @@ extension ArchonSearch {
                 if let latency = latency, Date().timeIntervalSince(startTime) >= latency { break }
                 do {
                     let scrape = try await scraper.scrape(url: url, configuration: scrapeConfig)
-                    let snippet = try await core.extractRelevantContext(from: scrape.text, query: q, maxCharacters: boundedSnippetCharacters)
+                    let snippet = String(try await core.extractRelevantContext(from: scrape.text, query: q, maxCharacters: boundedSnippetCharacters).prefix(boundedSnippetCharacters))
                     let highlightContext = try await core.extractRelevantContext(from: scrape.text, query: q, maxCharacters: boundedHighlightCount * 300)
                     let highlights = HTMLContentExtractor.highlights(from: highlightContext, maxHighlights: boundedHighlightCount)
                     results[index] = SearchResult(url: url, title: scrape.title, snippet: snippet, highlights: highlights)
