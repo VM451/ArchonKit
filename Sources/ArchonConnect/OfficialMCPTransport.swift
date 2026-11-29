@@ -93,6 +93,7 @@ public actor OfficialMCPTransport: MCPTransport {
     }
 
     public func connect() async throws {
+        try Self.ensureNetworkAllowed()
         do {
             // Advertise hosted capabilities before the initialize handshake
             // so the server negotiates against exactly what the host provides.
@@ -280,6 +281,12 @@ public actor OfficialMCPTransport: MCPTransport {
             continuation.finish(throwing: ArchonCoreError.invalidConfiguration("MCP tool \(name) has not been approved by the host."))
             return stream
         }
+        do {
+            try Self.ensureNetworkAllowed()
+        } catch {
+            continuation.finish(throwing: error)
+            return stream
+        }
 
         let progressToken = MCP.ProgressToken.unique()
         progressContinuations[progressToken] = continuation
@@ -403,6 +410,13 @@ public actor OfficialMCPTransport: MCPTransport {
 
     private func requireConnection() throws {
         guard connected else { throw MCPTransportError.notConnected }
+        try Self.ensureNetworkAllowed()
+    }
+
+    /// ZeroCloud gate: the SDK opens its own URLSession requests, so the
+    /// adapter must enforce the ArchonCore egress policy before each one.
+    private nonisolated static func ensureNetworkAllowed() throws {
+        try ArchonNetworkSecurity.ensureRemoteNetworkAllowed(provider: "MCP official SDK transport")
     }
 
     public func setAuthorizedToolNames(_ names: Set<String>) async {
@@ -560,6 +574,7 @@ public actor OfficialMCPTransport: MCPTransport {
     private nonisolated static func mapped(_ error: Error) -> Error {
         if error is CancellationError { return error }
         if let error = error as? MCPTransportError { return error }
+        if let error = error as? ArchonNetworkPolicyError { return error }
         if let error = error as? MCP.MCPError {
             switch error {
             case .methodNotFound(let message):
