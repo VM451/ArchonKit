@@ -87,8 +87,14 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
 
     public var recognitionLevel: RecognitionLevel
     public var usesLanguageCorrection: Bool
-    public var maximumLabels: Int
-    public var minimumLabelConfidence: Float
+    /// Clamped to `>= 0` on every assignment, matching the initializer.
+    public var maximumLabels: Int {
+        didSet { maximumLabels = max(0, maximumLabels) }
+    }
+    /// Clamped to `0...1` on every assignment, matching the initializer.
+    public var minimumLabelConfidence: Float {
+        didSet { minimumLabelConfidence = max(0, min(1, minimumLabelConfidence)) }
+    }
 
     public init(
         recognitionLevel: RecognitionLevel = .fast,
