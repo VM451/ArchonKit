@@ -184,7 +184,8 @@ DEVELOPER_DIR=/Applications/Xcode-27.0-RC.app/Contents/Developer xcodebuild test
 
 - **macOS execution:** the macOS test bundle cannot be loaded on this macOS 26 host (AppIntents
   macOS 27 symbols). All execution evidence is from the iOS 27 simulator; macOS-only branches
-  (`#if os(macOS)` paths, `NSImage` logo loading, `.macOS` card icon on a Mac) are compiled but not executed.
+  (`#if os(macOS)` `.searchable` search field and primary-action filter toolbar in `ModelBrowserView`)
+  are compiled but not executed; the iOS `bottomSearchBar` path is what ran.
 - **visionOS:** not built or run (no runtime used in this session).
 - **Device/hardware:** `ModelDeviceSummaryCard` and `ArchonDeviceCapabilities.current` are
   hardware-bound; tests pass synthetic capabilities for every platform and compare the live
