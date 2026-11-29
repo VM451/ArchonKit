@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="520" height="128" viewBox="0 0 520 128"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ArchonComputerUse product logo</title>
+  <desc id="desc">A semantic interface tree inside a display representing accessibility snapshots, approvals, and checked host actions.</desc>
+
+  <rect x="2" y="12" width="516" height="104" rx="28" fill="#0C0E12" stroke="#262C36" stroke-width="2"/>
+  <g id="product-mark" transform="translate(15 22) scale(0.65625)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="#12161D" stroke="#2B313C" stroke-width="2"/>
+
+    <rect x="31" y="35" width="66" height="48" rx="11" fill="none" stroke="#F2EFE6" stroke-width="7"/>
+    <path d="M50 94h28M64 83v11" fill="none" stroke="#F2EFE6" stroke-width="7" stroke-linecap="round"/>
+    <path d="M47 53 64 68 81 53" fill="none" stroke="#7FE3C1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="47" cy="53" r="5" fill="#7FE3C1"/>
+    <circle cx="64" cy="68" r="5" fill="#7FE3C1"/>
+    <circle cx="81" cy="53" r="5" fill="#7FE3C1"/>
+  </g>
+  <text x="112" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="31" font-weight="650" fill="#F2EFE6">ArchonComputerUse</text>
+  <circle cx="490" cy="64" r="5" fill="#7FE3C1"/>
+</svg>
