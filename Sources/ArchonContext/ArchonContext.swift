@@ -124,7 +124,23 @@ public struct ContextSnapshot: Codable, Equatable, Sendable {
             if $0.id != $1.id {
                 return $0.id < $1.id
             }
-            return $0.source < $1.source
+            if $0.source != $1.source {
+                return $0.source < $1.source
+            }
+            if $0.content != $1.content {
+                return $0.content < $1.content
+            }
+            if $0.provenance != $1.provenance {
+                guard let lhs = $0.provenance else { return true }
+                guard let rhs = $1.provenance else { return false }
+                return lhs < rhs
+            }
+            if $0.trust != $1.trust {
+                return $0.trust.rawValue < $1.trust.rawValue
+            }
+            return $0.metadata.sorted(by: <).lexicographicallyPrecedes($1.metadata.sorted(by: <)) {
+                ($0.key, $0.value) < ($1.key, $1.value)
+            }
         }
     }
 }
@@ -226,28 +242,28 @@ public actor ContextBuilder {
 
     private func collectFragments(latencyPolicy: ContributorLatencyPolicy?) async throws -> [ContextFragment] {
         let orderedContributors = contributors.values.sorted { $0.id < $1.id }
-        return try await withThrowingTaskGroup(of: ContextFragment.self, returning: [ContextFragment].self) { group in
-            for contributor in orderedContributors {
+        return try await withThrowingTaskGroup(of: (Int, ContextFragment).self, returning: [ContextFragment].self) { group in
+            for (index, contributor) in orderedContributors.enumerated() {
                 group.addTask {
                     try Task.checkCancellation()
                     if let latencyPolicy {
-                        return try await Self.withContributorTimeout(
+                        return (index, try await Self.withContributorTimeout(
                             latencyPolicy.perContributorTimeout,
                             id: contributor.id
                         ) {
                             try await contributor.makeContextFragment()
-                        }
+                        })
                     }
-                    return try await contributor.makeContextFragment()
+                    return (index, try await contributor.makeContextFragment())
                 }
             }
 
-            var fragments: [ContextFragment] = []
-            fragments.reserveCapacity(orderedContributors.count)
-            for try await fragment in group {
-                fragments.append(fragment)
+            // Normalize by contributor order, not completion order.
+            var fragments = [ContextFragment?](repeating: nil, count: orderedContributors.count)
+            for try await (index, fragment) in group {
+                fragments[index] = fragment
             }
-            return fragments
+            return fragments.compactMap { $0 }
         }
     }
 
