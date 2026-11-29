@@ -464,7 +464,6 @@ struct LlamaVerificationValueTests {
         #if !(canImport(CoreAILanguageModels) && canImport(FoundationModels))
         #expect(!ArchonInference.isCoreAIAvailable)
         #endif
-        #expect(ArchonInference.isCoreAIAvailable == ArchonInference.isCoreAIAvailable)
 
         let gguf = URL(fileURLWithPath: "/tmp/archon-\(UUID().uuidString).gguf")
         #if canImport(llama)

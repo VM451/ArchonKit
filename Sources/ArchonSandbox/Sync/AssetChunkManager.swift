@@ -59,7 +59,7 @@ public enum AssetChunkManager: Sendable {
                 )
             }
         }
-        
+
         for (desc, chunkData) in sorted {
             let digest = SHA256.hash(data: chunkData)
             let actualChecksum = digest.map { String(format: "%02x", $0) }.joined()
