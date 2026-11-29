@@ -22,7 +22,11 @@ public struct ContentChunker: Sendable {
         var currentChunk = ""
 
         for para in paragraphs {
-            if para.count > chunkSize && currentChunk.isEmpty {
+            if para.count > chunkSize {
+                if !currentChunk.isEmpty {
+                    chunks.append(currentChunk.trimmingCharacters(in: .whitespacesAndNewlines))
+                    currentChunk = ""
+                }
                 var start = para.startIndex
                 while start < para.endIndex {
                     let end = para.index(start, offsetBy: chunkSize, limitedBy: para.endIndex) ?? para.endIndex

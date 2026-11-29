@@ -55,8 +55,8 @@ public struct RecursiveCharacterChunker: DocumentChunker {
         chunkOverlap: Int = 150,
         separators: [String] = ["\n\n", "\n", ". ", " ", ""]
     ) {
-        self.chunkSize = chunkSize
-        self.chunkOverlap = chunkOverlap
+        self.chunkSize = max(1, chunkSize)
+        self.chunkOverlap = min(max(0, chunkOverlap), max(0, chunkSize - 1))
         self.separators = separators
     }
 
@@ -104,7 +104,8 @@ public struct RecursiveCharacterChunker: DocumentChunker {
     }
 
     private func splitText(text: String, separators: [String]) -> [String] {
-        guard !separators.isEmpty else {
+        // No separator left (or the empty-string separator): hard character split.
+        guard let separator = separators.first, !separator.isEmpty else {
             var results: [String] = []
             var start = text.startIndex
             while start < text.endIndex {
@@ -117,30 +118,32 @@ public struct RecursiveCharacterChunker: DocumentChunker {
             return results
         }
 
-        let separator = separators[0]
         let remainingSeparators = Array(separators.dropFirst())
 
-        if !separator.isEmpty && !text.contains(separator) {
+        if !text.contains(separator) {
             return splitText(text: text, separators: remainingSeparators)
         }
 
-        let splits = separator.isEmpty ? [text] : text.components(separatedBy: separator)
+        let splits = text.components(separatedBy: separator)
         var result: [String] = []
         var current = ""
 
         for part in splits {
+            if part.count > chunkSize {
+                // An oversized segment is always split further, even when a
+                // shorter segment is still pending.
+                if !current.isEmpty {
+                    result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+                    current = ""
+                }
+                result.append(contentsOf: splitText(text: part, separators: remainingSeparators))
+                continue
+            }
             let nextPart = current.isEmpty ? part : "\(current)\(separator)\(part)"
             if nextPart.count > chunkSize && !current.isEmpty {
                 result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
                 let tail = String(current.suffix(chunkOverlap))
                 current = "\(tail)\(separator)\(part)"
-            } else if part.count > chunkSize && !remainingSeparators.isEmpty {
-                if !current.isEmpty {
-                    result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
-                    current = ""
-                }
-                let subPieces = splitText(text: part, separators: remainingSeparators)
-                result.append(contentsOf: subPieces)
             } else {
                 current = nextPart
             }

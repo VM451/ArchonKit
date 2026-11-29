@@ -1580,7 +1580,7 @@ extension LocalVectorStore: VectorIndexRebuildSource {
         while true {
             try Task.checkCancellation()
             let pageOffset = offset
-            let batch = try await dbQueue.read { db -> [VectorIndexRecord] in
+            let (batch, rowCount) = try await dbQueue.read { db -> ([VectorIndexRecord], Int) in
                 let rows = try Row.fetchAll(
                     db,
                     sql: """
@@ -1608,11 +1608,13 @@ extension LocalVectorStore: VectorIndexRebuildSource {
                     guard !vector.isEmpty else { continue }
                     batch.append(VectorIndexRecord(id: id, vector: vector))
                 }
-                return batch
+                return (batch, rows.count)
             }
             records.append(contentsOf: batch)
-            if batch.count < Self.rebuildBatchSize { break }
-            offset += batch.count
+            // Page on rows read, not records kept: skipped rows must not end
+            // or shift the scan.
+            if rowCount < Self.rebuildBatchSize { break }
+            offset += rowCount
         }
         return records
     }
