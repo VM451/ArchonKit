@@ -1,3 +1,4 @@
+import Compression
 import CoreGraphics
 import CoreText
 import Foundation
@@ -44,12 +45,81 @@ private enum RenderFixtures {
             context.textPosition = CGPoint(x: 40, y: CGFloat(height) / 2 - 24)
             CTLineDraw(CTLineCreateWithAttributedString(attributed), context)
         }
-        let output = NSMutableData()
-        guard let image = context.makeImage(),
-              let destination = CGImageDestinationCreateWithData(output as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return Data() }
-        CGImageDestinationAddImage(destination, image, nil)
-        CGImageDestinationFinalize(destination)
-        return output as Data
+        guard let image = context.makeImage() else { return Data() }
+        return pngEncoded(image) ?? Data()
+    }
+
+    /// Encodes RGBA scanlines as a PNG without ImageIO. This keeps the OCR
+    /// input deterministic when many test suites execute in parallel.
+    private static func pngEncoded(_ image: CGImage) -> Data? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let pixels = context.data else { return nil }
+        let rowCount = image.width * 4
+        var scanlines = Data()
+        scanlines.reserveCapacity((rowCount + 1) * image.height)
+        for row in 0..<image.height {
+            scanlines.append(0)
+            scanlines.append(pixels.advanced(by: row * context.bytesPerRow).assumingMemoryBound(to: UInt8.self), count: rowCount)
+        }
+        let capacity = scanlines.count + (scanlines.count >> 12) + (scanlines.count >> 14) + (scanlines.count >> 25) + 64
+        var compressedBuffer = Data(count: capacity)
+        let compressedCount = compressedBuffer.withUnsafeMutableBytes { destination in
+            scanlines.withUnsafeBytes { source in
+                compression_encode_buffer(destination.baseAddress!.assumingMemoryBound(to: UInt8.self), capacity, source.baseAddress!.assumingMemoryBound(to: UInt8.self), scanlines.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard compressedCount > 0 else { return nil }
+        var png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        var ihdr = Data()
+        appendUInt32(UInt32(image.width), to: &ihdr)
+        appendUInt32(UInt32(image.height), to: &ihdr)
+        ihdr.append(contentsOf: [8, 6, 0, 0, 0])
+        png.append(pngChunk("IHDR", ihdr))
+        var zlibStream = Data([0x78, 0x9c])
+        zlibStream.append(compressedBuffer.prefix(compressedCount))
+        appendUInt32(adler32(scanlines), to: &zlibStream)
+        png.append(pngChunk("IDAT", zlibStream))
+        png.append(pngChunk("IEND", Data()))
+        return png
+    }
+
+    private static func pngChunk(_ type: String, _ payload: Data) -> Data {
+        var output = Data()
+        appendUInt32(UInt32(payload.count), to: &output)
+        let typeData = Data(type.utf8)
+        output.append(typeData)
+        output.append(payload)
+        var crcInput = typeData
+        crcInput.append(payload)
+        appendUInt32(crc32(crcInput), to: &output)
+        return output
+    }
+
+    private static func adler32(_ data: Data) -> UInt32 {
+        var a: UInt32 = 1
+        var b: UInt32 = 0
+        for byte in data {
+            a = (a + UInt32(byte)) % 65_521
+            b = (b + a) % 65_521
+        }
+        return (b << 16) | a
+    }
+
+    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
+        withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
+    }
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xffff_ffff
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xedb8_8320 : crc >> 1
+            }
+        }
+        return crc ^ 0xffff_ffff
     }
 }
 
