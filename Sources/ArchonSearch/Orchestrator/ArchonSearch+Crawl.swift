@@ -19,7 +19,18 @@ extension ArchonSearch {
         }
 
         let startTime = Date()
-        let seedURLs = try await discoveryEngine.search(query: query, source: source)
+        let seedURLs: [URL]
+        do {
+            seedURLs = try await discoveryEngine.search(query: query, source: source)
+        } catch {
+            if let timeout, Date().timeIntervalSince(startTime) >= timeout {
+                throw SearchError.timeoutBudgetExceeded
+            }
+            throw error
+        }
+        if let timeout, Date().timeIntervalSince(startTime) >= timeout {
+            throw SearchError.timeoutBudgetExceeded
+        }
         try await queueActor.enqueue(urls: seedURLs, priority: 10, parentURLString: nil, localWorkspaceRoots: localWorkspaceRoots)
         
         var depthByURL = [String: Int]()
