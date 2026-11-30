@@ -4,6 +4,7 @@ import ImageIO
 
 #if canImport(Vision)
 import Vision
+import CoreML
 #endif
 
 /// Rectangle in Vision's normalized coordinate space.
@@ -118,6 +119,9 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
         var textRequest = RecognizeTextRequest()
         textRequest.recognitionLevel = recognitionLevel == .accurate ? .accurate : .fast
         textRequest.usesLanguageCorrection = usesLanguageCorrection
+        if recognitionLevel == .accurate {
+            Self.preferCPUComputeDevices(for: &textRequest)
+        }
         let configuredTextRequest = textRequest
         let classifyRequest = ClassifyImageRequest()
 
@@ -147,6 +151,16 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
     }
 
     #if canImport(Vision)
+    private static func preferCPUComputeDevices(for request: inout RecognizeTextRequest) {
+        for (stage, devices) in request.supportedComputeStageDevices {
+            guard let cpuDevice = devices.first(where: {
+                if case .cpu = $0 { return true }
+                return false
+            }) else { continue }
+            request.setComputeDevice(cpuDevice, for: stage)
+        }
+    }
+
     private static func rect(_ rect: NormalizedRect) -> VisionNormalizedRect {
         VisionNormalizedRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
     }

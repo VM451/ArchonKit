@@ -1,6 +1,7 @@
 import Foundation
 #if canImport(Vision)
 import Vision
+import CoreML
 #endif
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -50,11 +51,11 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
             )
         }
 
-        // Dimensions were validated above; decode the image directly rather
-        // than round-tripping through a thumbnail representation.
         guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return "Error: Unable to decode image buffer for OCR extraction."
         }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)
+            .flatMap { CGImagePropertyOrientation(rawValue: $0.uint32Value) }
 
         guard cgImage.width > 0,
               cgImage.height > 0,
@@ -65,7 +66,14 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        let observations = try await request.perform(on: cgImage)
+        for (stage, devices) in request.supportedComputeStageDevices {
+            guard let cpuDevice = devices.first(where: {
+                if case .cpu = $0 { return true }
+                return false
+            }) else { continue }
+            request.setComputeDevice(cpuDevice, for: stage)
+        }
+        let observations = try await request.perform(on: cgImage, orientation: orientation)
 
         let marker = "\n[output truncated]"
         let contentLimit = max(0, DocumentInputLimits.maxBytes - marker.utf8.count)

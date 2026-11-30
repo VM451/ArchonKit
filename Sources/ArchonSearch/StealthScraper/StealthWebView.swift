@@ -1,6 +1,7 @@
 import Foundation
 import WebKit
 import Vision
+import CoreML
 import ArchonCore
 
 #if os(macOS)
@@ -356,6 +357,13 @@ public final class StealthScraper: NSObject, WKNavigationDelegate, Sendable {
         
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
+        for (stage, devices) in request.supportedComputeStageDevices {
+            guard let cpuDevice = devices.first(where: {
+                if case .cpu = $0 { return true }
+                return false
+            }) else { continue }
+            request.setComputeDevice(cpuDevice, for: stage)
+        }
         let results = try await request.perform(on: cgImage)
         let lines = results.compactMap { $0.topCandidates(1).first?.string }
         return Self.boundedJoinedLines(lines)
