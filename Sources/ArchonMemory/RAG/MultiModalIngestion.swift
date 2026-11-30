@@ -1,7 +1,6 @@
 import Foundation
 #if canImport(Vision)
 import Vision
-import CoreML
 #endif
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -63,23 +62,36 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
             throw ArchonMemoryError.documentLoadFailed("Decoded image dimensions exceed the OCR pixel safety limit.")
         }
 
+        let lines: [String]
+        #if os(macOS)
+        lines = try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let request = VNRecognizeTextRequest()
+                    request.revision = VNRecognizeTextRequestRevision2
+                    request.recognitionLevel = .accurate
+                    request.usesLanguageCorrection = true
+                    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation ?? .up, options: [:])
+                    try handler.perform([request])
+                    continuation.resume(returning: (request.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+        #else
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        for (stage, devices) in request.supportedComputeStageDevices {
-            guard let cpuDevice = devices.first(where: {
-                if case .cpu = $0 { return true }
-                return false
-            }) else { continue }
-            request.setComputeDevice(cpuDevice, for: stage)
-        }
         let observations = try await request.perform(on: cgImage, orientation: orientation)
+        lines = observations.compactMap { $0.topCandidates(1).first?.string }
+        #endif
 
         let marker = "\n[output truncated]"
         let contentLimit = max(0, DocumentInputLimits.maxBytes - marker.utf8.count)
         var output = Data()
         var truncated = false
-        for line in observations.compactMap({ $0.topCandidates(1).first?.string }) {
+        for line in lines {
             let separator = output.isEmpty ? Data() : Data([10])
             let remaining = contentLimit - output.count - separator.count
             guard remaining > 0 else {

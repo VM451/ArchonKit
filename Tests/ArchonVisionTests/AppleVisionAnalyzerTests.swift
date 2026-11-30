@@ -282,7 +282,7 @@ struct AppleVisionAnalyzerTests {
         case .failure(let error):
             if !(error is CancellationError) {
                 #expect(String(reflecting: type(of: error)) == "Vision.VisionError")
-                #expect(error.localizedDescription == "RecognizeTextRequest was cancelled.")
+                #expect(["RecognizeTextRequest was cancelled.", "ClassifyImageRequest was cancelled."].contains(error.localizedDescription))
             }
         }
         let after = try await analyzer.analyze(frame: frame)
