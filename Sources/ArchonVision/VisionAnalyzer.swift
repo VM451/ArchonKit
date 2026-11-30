@@ -111,71 +111,44 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
     public func analyze(frame: VisionFrame) async throws -> VisionObservation {
         let validFrame = try frame.validated()
         #if canImport(Vision)
-        let recognitionLevel = recognitionLevel
-        let usesLanguageCorrection = usesLanguageCorrection
-        let maximumLabels = maximumLabels
-        let minimumLabelConfidence = minimumLabelConfidence
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let observation = try Self.analyzeOnVisionQueue(
-                        frame: validFrame,
-                        recognitionLevel: recognitionLevel,
-                        usesLanguageCorrection: usesLanguageCorrection,
-                        maximumLabels: maximumLabels,
-                        minimumLabelConfidence: minimumLabelConfidence
-                    )
-                    continuation.resume(returning: observation)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        guard let image = Self.cgImage(from: validFrame.data) else {
+            throw VisionError.unsupportedImageData
         }
+
+        var textRequest = RecognizeTextRequest()
+        textRequest.recognitionLevel = recognitionLevel == .accurate ? .accurate : .fast
+        textRequest.usesLanguageCorrection = usesLanguageCorrection
+        let configuredTextRequest = textRequest
+        let classifyRequest = ClassifyImageRequest()
+
+        async let textObservations = configuredTextRequest.perform(on: image)
+        async let classifications = classifyRequest.perform(on: image)
+        let (textResults, classificationResults) = try await (textObservations, classifications)
+
+        let textBlocks = textResults.compactMap { observation -> RecognizedTextBlock? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            return RecognizedTextBlock(
+                text: candidate.string,
+                confidence: candidate.confidence,
+                boundingBox: Self.rect(observation.boundingBox)
+            )
+        }
+
+        let labels = classificationResults
+            .filter { $0.confidence >= minimumLabelConfidence }
+            .sorted { $0.confidence > $1.confidence }
+            .prefix(maximumLabels)
+            .map { ImageLabel(identifier: $0.identifier, confidence: $0.confidence) }
+
+        return VisionObservation(frameID: validFrame.id, textBlocks: textBlocks, labels: Array(labels))
         #else
         throw VisionError.analyzerUnavailable("Apple Vision framework is unavailable on this platform")
         #endif
     }
 
     #if canImport(Vision)
-    private static func analyzeOnVisionQueue(
-        frame: VisionFrame,
-        recognitionLevel: RecognitionLevel,
-        usesLanguageCorrection: Bool,
-        maximumLabels: Int,
-        minimumLabelConfidence: Float
-    ) throws -> VisionObservation {
-        guard let image = cgImage(from: frame.data) else {
-            throw VisionError.unsupportedImageData
-        }
-
-        let textRequest = VNRecognizeTextRequest()
-        textRequest.recognitionLevel = recognitionLevel == .accurate ? .accurate : .fast
-        textRequest.usesLanguageCorrection = usesLanguageCorrection
-
-        let classifyRequest = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: image)
-        try handler.perform([textRequest, classifyRequest])
-
-        let textBlocks = (textRequest.results ?? []).compactMap { observation -> RecognizedTextBlock? in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
-            return RecognizedTextBlock(
-                text: candidate.string,
-                confidence: candidate.confidence,
-                boundingBox: rect(observation.boundingBox)
-            )
-        }
-
-        let labels = (classifyRequest.results ?? [])
-            .filter { $0.confidence >= minimumLabelConfidence }
-            .sorted { $0.confidence > $1.confidence }
-            .prefix(maximumLabels)
-            .map { ImageLabel(identifier: $0.identifier, confidence: $0.confidence) }
-
-        return VisionObservation(frameID: frame.id, textBlocks: textBlocks, labels: Array(labels))
-    }
-
-    private static func rect(_ rect: CGRect) -> VisionNormalizedRect {
-        VisionNormalizedRect(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height)
+    private static func rect(_ rect: NormalizedRect) -> VisionNormalizedRect {
+        VisionNormalizedRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
     }
     #endif
 

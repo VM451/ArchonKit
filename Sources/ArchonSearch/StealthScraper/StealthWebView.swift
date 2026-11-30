@@ -354,24 +354,11 @@ public final class StealthScraper: NSObject, WKNavigationDelegate, Sendable {
         }
         #endif
         
-        let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        let request = VNRecognizeTextRequest()
+        var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
-        
-        return try await withCheckedThrowingContinuation { continuation in
-            do {
-                try requestHandler.perform([request])
-                guard let results = request.results else {
-                    continuation.resume(returning: "")
-                    return
-                }
-                
-                let lines = results.compactMap { $0.topCandidates(1).first?.string }
-                continuation.resume(returning: Self.boundedJoinedLines(lines))
-            } catch {
-                continuation.resume(throwing: error)
-            }
-        }
+        let results = try await request.perform(on: cgImage)
+        let lines = results.compactMap { $0.topCandidates(1).first?.string }
+        return Self.boundedJoinedLines(lines)
     }
 
     private static func boundedOutput(

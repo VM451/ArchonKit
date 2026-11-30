@@ -189,8 +189,8 @@ struct AppleVisionAnalyzerTests {
         (1, 1), (2, 2), (2, 100), (100, 2)
     ])
     func tinyImagesSurfaceVisionError(width: Int, height: Int) async throws {
-        // Documented behaviour: Vision rejects such images itself; the raw
-        // NSError (domain com.apple.Vision) is propagated, not a VisionError.
+        // Documented behaviour: the modern Vision API rejects such images
+        // itself with its Swift VisionError type; ArchonVision passes it through.
         let png = VisionTestFixtures.png(VisionTestFixtures.solidImage(width: width, height: height, red: 0, green: 0, blue: 0))
         let frame = VisionFrame(source: .stillImage, mimeType: "image/png", data: png)
         do {
@@ -199,7 +199,8 @@ struct AppleVisionAnalyzerTests {
         } catch let error as VisionError {
             Issue.record("unexpected VisionError \(error)")
         } catch {
-            #expect((error as NSError).domain == "com.apple.Vision")
+            #expect(String(reflecting: type(of: error)) == "Vision.VisionError")
+            #expect(error.localizedDescription.contains("each dimension has to be more than 2 pixels"))
         }
     }
 
@@ -278,7 +279,11 @@ struct AppleVisionAnalyzerTests {
         // cancelled task either completes with a full observation or throws.
         switch await task.result {
         case .success(let observation): #expect(observation.frameID == frame.id)
-        case .failure(let error): #expect(error is CancellationError)
+        case .failure(let error):
+            if !(error is CancellationError) {
+                #expect(String(reflecting: type(of: error)) == "Vision.VisionError")
+                #expect(error.localizedDescription == "RecognizeTextRequest was cancelled.")
+            }
         }
         let after = try await analyzer.analyze(frame: frame)
         #expect(normalizedLetters(after.recognizedText).contains("CANCELME"))
