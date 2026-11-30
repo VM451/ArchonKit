@@ -47,6 +47,30 @@ public struct ImageLabel: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+
+private actor VisionAnalysisGate {
+    private var acquired = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !acquired {
+            acquired = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            acquired = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 /// Structured local perception output. No pixels or results leave the device.
 public struct VisionObservation: Codable, Sendable, Equatable, Identifiable {
     public let id: String
@@ -87,6 +111,7 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
 
     public var recognitionLevel: RecognitionLevel
     public var usesLanguageCorrection: Bool
+    private static let analysisGate = VisionAnalysisGate()
     /// Clamped to `>= 0` on every assignment, matching the initializer.
     public var maximumLabels: Int {
         didSet { maximumLabels = max(0, maximumLabels) }
@@ -109,6 +134,22 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
     }
 
     public func analyze(frame: VisionFrame) async throws -> VisionObservation {
+        #if os(macOS) && canImport(Vision)
+        await Self.analysisGate.acquire()
+        do {
+            let observation = try await analyzeUncoordinated(frame: frame)
+            await Self.analysisGate.release()
+            return observation
+        } catch {
+            await Self.analysisGate.release()
+            throw error
+        }
+        #else
+        return try await analyzeUncoordinated(frame: frame)
+        #endif
+    }
+
+    private func analyzeUncoordinated(frame: VisionFrame) async throws -> VisionObservation {
         let validFrame = try frame.validated()
         #if canImport(Vision)
         guard let image = Self.cgImage(from: validFrame.data) else {

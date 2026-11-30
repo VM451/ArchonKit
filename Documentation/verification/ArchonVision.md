@@ -16,9 +16,9 @@ New evidence after the fix:
 The environment evidence below is the original product-branch run; these integration results supersede its iOS “not run” limitation.
 
 
-## Integration update at `b006f81` (2026-11-30)
+## Final integration update (2026-11-30)
 
-macOS 27 CI exposed a platform accurate-OCR failure across legacy revision 3, modern revision 3 (including CPU preference), and legacy revision 2: accurate requests either return zero observations or fail with `e5rt_e5_compiler_compile call failed`. Fast recognition works. On macOS, `AppleVisionAnalyzer` first tries accurate OCR and falls back to fast OCR when accurate fails or returns no text; non-macOS platforms still use accurate modern OCR. Classification uses modern asynchronous `ClassifyImageRequest`. Static OCR fixtures are loaded through `Bundle.module`; missing fixture bytes now throw an explicit test error instead of becoming a nil OCR expectation.
+macOS 27 CI exposed a platform accurate-OCR failure across legacy revision 3, modern revision 3 (including CPU preference), and legacy revision 2: accurate requests either return zero observations or fail with `e5rt_e5_compiler_compile call failed`. Fast recognition works. On macOS, `AppleVisionAnalyzer` first tries accurate OCR and falls back to fast OCR when accurate fails or returns no text; because concurrent accurate Vision compilation can hang on macOS 27, analyses are serialized process-wide on macOS. The concurrency contract remains tested: callers may invoke one shared analyzer concurrently and receive frame-bound results. Non-macOS platforms still use accurate modern OCR without this serialization. Classification uses modern asynchronous `ClassifyImageRequest`. Static OCR fixtures are loaded through `Bundle.module`; missing fixture bytes now throw an explicit test error instead of becoming a nil OCR expectation.
 
 ## Purpose
 
@@ -180,7 +180,7 @@ plus their throw paths). 2 are not covered (**N**: the macOS-27-only CoreVideo h
 - **Cancellation:** OCR/classification use cancellation-aware modern Vision requests. A cancelled call
   can either complete, throw `CancellationError`, or throw Vision's exact request-cancelled error;
   the test accepts only those outcomes and verifies that the analyzer still works afterwards. Accurate
-  recognition is degraded to fast on macOS because accurate OCR is broken by the platform.
+  recognition uses accurate-first/fast fallback on macOS because accurate OCR is unreliable on macOS 27; analyses are serialized on that platform to avoid the concurrent Vision compiler hang.
 - **Not mocked:** nothing in ArchonVision is mocked. OCR text images are static PNG/JPEG/HEIC fixtures loaded through `Bundle.module`;
   blank/dimension images are still generated in the test process. The only stand-ins are a foreign `SCStream`
   (built from an empty `SCContentFilter`) and a hand-built `CMSampleBuffer`, used to show that
