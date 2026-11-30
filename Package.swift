@@ -265,6 +265,7 @@ let package = Package(
             name: "ArchonVisionTests",
             dependencies: ["ArchonVision"],
             path: "Tests/ArchonVisionTests",
+            resources: [.process("Fixtures")],
             swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
         ),
         .testTarget(
@@ -289,6 +290,7 @@ let package = Package(
             name: "ArchonMemoryTests",
             dependencies: ["ArchonMemory", "ArchonContext"],
             path: "Tests/ArchonMemoryTests",
+            resources: [.process("Fixtures")],
             swiftSettings: [.enableUpcomingFeature("StrictConcurrency")] + localStubSettings
         ),
         .testTarget(

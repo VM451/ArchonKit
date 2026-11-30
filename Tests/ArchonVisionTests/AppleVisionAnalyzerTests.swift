@@ -7,9 +7,9 @@ import ArchonVision
 @Suite("ArchonVision AppleVisionAnalyzer", .serialized)
 struct AppleVisionAnalyzerTests {
     private func textFrame(_ lines: [String], type: UTType = .png, mimeType: String = "image/png", id: String = UUID().uuidString) throws -> VisionFrame {
-        let image = VisionTestFixtures.renderText(lines)
-        let data = try #require(VisionTestFixtures.encode(image, as: type), "ImageIO could not encode \(type.identifier)")
-        return VisionFrame(id: id, source: .stillImage, mimeType: mimeType, data: data, pixelWidth: image.width, pixelHeight: image.height)
+        let data = try #require(VisionTestFixtures.fixtureData(lines: lines, as: type), "fixture bytes are unavailable for \(type.identifier)")
+        let size = try #require(VisionTestFixtures.decodedSize(data), "fixture bytes are undecodable")
+        return VisionFrame(id: id, source: .stillImage, mimeType: mimeType, data: data, pixelWidth: size.width, pixelHeight: size.height)
     }
 
     private func normalizedLetters(_ text: String) -> String {

@@ -54,6 +54,20 @@ enum VisionTestFixtures {
         return context.makeImage()!
     }
 
+
+    /// Loads a pre-rendered OCR fixture when one exists. Static bytes remove
+    /// platform font/encoder variance from tests; the rendered fallback keeps
+    /// the helper usable for ad hoc local cases.
+    static func fixtureData(lines: [String], as type: UTType) -> Data? {
+        let name = lines.joined(separator: "-").lowercased().replacingOccurrences(of: " ", with: "-")
+        let fileExtension = type == .jpeg ? "jpg" : (type == .heic ? "heic" : "png")
+        if let url = Bundle.module.url(forResource: name, withExtension: fileExtension),
+           let data = try? Data(contentsOf: url) {
+            return data
+        }
+        return encode(renderText(lines), as: type)
+    }
+
     static func encode(_ image: CGImage, as type: UTType) -> Data? {
         if type == .png {
             return encodePNG(image)

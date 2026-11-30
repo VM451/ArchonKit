@@ -1,3 +1,4 @@
+import Compression
 import CoreGraphics
 import CoreText
 import Foundation
@@ -29,6 +30,11 @@ private enum RenderFixtures {
 
     /// Renders black text on a white bitmap and returns PNG data.
     static func png(text: String?, width: Int, height: Int) -> Data {
+        if text == "ARCHON 2026", width == 900, height == 240,
+           let url = Bundle.module.url(forResource: "archon-2026", withExtension: "png"),
+           let data = try? Data(contentsOf: url) {
+            return data
+        }
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -74,6 +80,22 @@ private enum RenderFixtures {
     }
 
     private static func zlibStored(_ input: Data) -> Data {
+        let capacity = input.count + (input.count >> 12) + (input.count >> 14) + (input.count >> 25) + 64
+        var compressed = Data(count: capacity)
+        let compressedCount = compressed.withUnsafeMutableBytes { destination in
+            input.withUnsafeBytes { source in
+                compression_encode_buffer(destination.baseAddress!.assumingMemoryBound(to: UInt8.self), capacity, source.baseAddress!.assumingMemoryBound(to: UInt8.self), input.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        if compressedCount > 0 {
+            var output = Data([0x78, 0x9c])
+            output.append(compressed.prefix(compressedCount))
+            appendUInt32(adler32(input), to: &output)
+            return output
+        }
+
+        // Fallback to valid stored DEFLATE blocks if the platform compressor
+        // declines a pathological input.
         var output = Data([0x78, 0x01])
         var offset = 0
         repeat {
