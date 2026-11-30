@@ -19,7 +19,7 @@
 | Tests added | 125 (`@Test` functions in 7 new files, plus 1 support file) |
 | Tests in target after this audit | 289 executed on iOS Simulator (164 before) |
 | Final run | 288 passed, 1 failed (pre-existing, environment-dependent; see limitations) |
-| Product bugs fixed | 10 |
+| Product bugs fixed | 11 |
 
 Status is **partial**, not exhaustive: 16 symbols have no behavioural test, the symbol-to-test mapping is partly heuristic (see methodology), and one pre-existing test is non-deterministic on this simulator.
 
@@ -87,6 +87,7 @@ Six fixes have a recorded failing expectation from the "unfixed sources" run. Th
 | 8 | `FrontierScheduler/FrontierQueueActor.swift` | `VerificationSchedulerAndContextTests.legacyDequeueDrainsLargeQueue` | Every pending node is eventually dequeued | Only the first 50 fetched nodes were scanned, so later pending nodes starved | Fetch by pending-status predicate, no fetch limit |
 | 9 | `Search/LocalSearchIndex.swift` (by inspection) | `VerificationSearchProviderTests.localIndexRebuildDuplicateIDs` | Last document wins for a duplicate id | `Dictionary(uniqueKeysWithValues:)` traps on duplicate keys | `Dictionary(_:uniquingKeysWith:)` |
 | 10 | `Research/ResearchCoordinator.swift`, `Search/PassageChunker.swift` (by inspection) | `VerificationOrchestrationTests.researchZeroRounds`, `VerificationSchedulerAndContextTests.passageChunkerDegenerateLimit` | A public mutable limit set below 1 behaves as 1 | `1...maxRounds` is an invalid range; chunking with a non-positive size cannot advance | Clamp the effective value with `max(1, ...)` |
+| 11 | `StealthScraper/StealthWebView.swift` | ArchonVision/macOS 27 OCR evidence and source inspection | Web-page OCR works on macOS 27 | The same legacy accurate revision-3 `VNRecognizeTextRequest` regression could return zero text | Try accurate OCR on macOS with fast fallback; use accurate modern OCR elsewhere |
 
 Note on fix 8: the predicate fetch loads all pending nodes instead of 50. That is correct but costs more per dequeue on very large queues; a sorted, limited fetch would be a follow-up optimisation.
 

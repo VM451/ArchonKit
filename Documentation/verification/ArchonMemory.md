@@ -17,12 +17,12 @@ ArchonMemory is the on-device long-term memory layer of ArchonKit. `ArchonClient
 | Tests before the audit | 94 tests in 26 suites, all passing |
 | Tests after the audit | 250 tests in 39 suites, all passing |
 | Tests added | 156 `@Test` functions in 13 suites |
-| Product bugs fixed | 8 (7 in the product branch, 1 integration fix below) |
+| Product bugs fixed | 9 (7 in the product branch, 2 integration fixes below) |
 | Status | partial (see "Limitations") |
 
 ## Integration update at `6bd132d` (2026-11-29)
 
-The first direct macOS 27 `.xctest` run terminated the ArchonMemory bundle with exit `-5`. The cause was a continuation misuse in OCR ingestion: `MultiModalIngestion` could resume the same checked continuation through both an error path and the Vision completion handler. The integrated branch now uses a lock-protected single-resume continuation and performs the synchronous Vision request on a user-initiated dispatch queue. The ArchonMemory target and the merged ArchonAgent test target build locally; final macOS 27 bundle evidence is recorded in the top-level `VERIFICATION_REPORT.md`.
+The first direct macOS 27 `.xctest` run terminated the ArchonMemory bundle with exit `-5`. The cause was a continuation misuse in OCR ingestion: `MultiModalIngestion` could resume the same checked continuation through both an error path and the Vision completion handler. An intermediate integration fix used a lock-protected single-resume continuation and moved the synchronous Vision request off cooperative executor threads. Final macOS 27 CI then exposed a platform accurate-OCR failure across legacy revision 3, modern revision 3 (including CPU preference), and legacy revision 2. Fast recognition works, so macOS `OCRDocumentProcessor` tries accurate OCR and falls back to fast OCR when accurate fails or returns no text, while preserving EXIF orientation; non-macOS platforms use accurate modern asynchronous OCR. Final macOS 27 bundle evidence is recorded in the top-level `VERIFICATION_REPORT.md`.
 
 ## How the inventory was built
 
@@ -418,6 +418,7 @@ All new tests are in `Tests/ArchonMemoryTests/Verification/`. Names are the Swif
 | 5 | `LocalVectorStore.indexRecords` | "indexRecords pages past the 500-row batch in id order and skips deleted or vectorless rows" | All live vectors are returned for index rebuild | Paging advanced by records kept rather than rows read, so one vectorless row in a full page ended the scan early or re-read rows | Track the raw row count for the offset and the stop condition |
 | 6 | `RecursiveCharacterChunker` | "hard-splits unbroken text...", "splits an oversized segment that follows a short one", "clamps nonsensical sizes instead of trapping or looping" | Chunks never exceed `chunkSize`; any size arguments are safe | Unbroken text became one oversized chunk, an oversized segment after a short one was not split, and `chunkSize <= 0` or `chunkOverlap >= chunkSize` trapped (`Range requires lowerBound <= upperBound`) | Clamp `chunkSize >= 1` and `0 <= chunkOverlap < chunkSize`; hard-split when no separator applies; flush then split oversized parts |
 | 7 | `ContentChunker` | "ContentChunker splits a long paragraph that follows a short one" | No chunk exceeds the maximum length | A long paragraph after a short one was emitted whole | Flush the pending chunk, then split the long paragraph |
+| 8 | `OCRDocumentProcessor` | "OCRDocumentProcessor recognises rendered text through the provider protocol" | Valid static text OCR returns the rendered text on macOS 27 | Legacy accurate revision-3 `VNRecognizeTextRequest` returned zero observations with no error on macOS 27 | Try accurate OCR on macOS with fast fallback and explicit orientation; use accurate modern async OCR elsewhere |
 
 ## Edge cases proven
 
@@ -443,7 +444,7 @@ All new tests are in `Tests/ArchonMemoryTests/Verification/`. Names are the Swif
 - `CloudKitSyncEngine` network operations need an iCloud account and container entitlement. Tested: record mapping, conflict resolution, value types, token clearing, and that every operation fails with `containerIdentifierRequired` before reaching CloudKit. Not tested: real zone setup, upload, fetch, token persistence from a server, `syncInProgress` under a real fetch.
 - `AppleFoundationModelProvider`: on the simulator the Foundation Models session fails with a framework error although the model reports as available, so structured generation is asserted only for the blank-prompt rejection and for error propagation. NaturalLanguage embeddings are asserted when the asset is present.
 - `SearchMemoriesIntent.Dependency` and `AddMemoryIntent.Dependency` are typealiases synthesized by the App Intents macro and have no behavior to test.
-- PDF/OCR loaders are tested through their input-limit and error contracts and injected OCR, not against real scanned documents.
+- PDF loaders are tested through input-limit and error contracts. OCR uses the real Vision framework against a static text fixture; real scanned documents and camera input remain host-integration concerns.
 
 ## Observations not changed
 

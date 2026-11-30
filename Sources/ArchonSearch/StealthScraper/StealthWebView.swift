@@ -355,27 +355,27 @@ public final class StealthScraper: NSObject, WKNavigationDelegate, Sendable {
         #endif
         
         #if os(macOS)
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let request = VNRecognizeTextRequest()
-                    request.revision = VNRecognizeTextRequestRevision2
-                    request.recognitionLevel = .accurate
-                    try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-                    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                    continuation.resume(returning: Self.boundedJoinedLines(lines))
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        let accurateLines = try? await Self.recognizeLines(on: cgImage, level: .accurate)
+        if let accurateLines, !accurateLines.isEmpty {
+            return Self.boundedJoinedLines(accurateLines)
         }
+        let fallbackLines = try await Self.recognizeLines(on: cgImage, level: .fast)
+        return Self.boundedJoinedLines(fallbackLines)
         #else
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        let results = try await request.perform(on: cgImage)
-        let lines = results.compactMap { $0.topCandidates(1).first?.string }
+        let lines = try await Self.recognizeLines(on: cgImage, level: .accurate)
         return Self.boundedJoinedLines(lines)
         #endif
+    }
+
+
+    private static func recognizeLines(
+        on image: CGImage,
+        level: RecognizeTextRequest.RecognitionLevel
+    ) async throws -> [String] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = level
+        let results = try await request.perform(on: image)
+        return results.compactMap { $0.topCandidates(1).first?.string }
     }
 
     private static func boundedOutput(

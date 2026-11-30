@@ -15,6 +15,11 @@ New evidence after the fix:
 
 The environment evidence below is the original product-branch run; these integration results supersede its iOS “not run” limitation.
 
+
+## Integration update at `b006f81` (2026-11-30)
+
+macOS 27 CI exposed a platform accurate-OCR failure across legacy revision 3, modern revision 3 (including CPU preference), and legacy revision 2: accurate requests either return zero observations or fail with `e5rt_e5_compiler_compile call failed`. Fast recognition works. On macOS, `AppleVisionAnalyzer` first tries accurate OCR and falls back to fast OCR when accurate fails or returns no text; non-macOS platforms still use accurate modern OCR. Classification uses modern asynchronous `ClassifyImageRequest`. Static OCR fixtures are loaded through `Bundle.module`; missing fixture bytes now throw an explicit test error instead of becoming a nil OCR expectation.
+
 ## Purpose
 
 `ArchonVision` is ArchonKit's visual-perception boundary: bounded image frames
@@ -150,8 +155,8 @@ plus their throw paths). 2 are not covered (**N**: the macOS-27-only CoreVideo h
 - Decoding a frame with `Codable` does not validate it. `analyze` validates again before decoding.
 - The declared MIME type and pixel dimensions are not checked against the bytes. ImageIO detects
   the real format, so PNG bytes labelled `image/jpeg` still analyze.
-- Vision rejects images with any side of 2 px or less by throwing an `NSError` in the
-  `com.apple.Vision` domain, which `analyze` passes through unchanged. Images of 3x3 px and larger
+- The modern Vision API rejects images with any side of 2 px or less by throwing its Swift
+  `Vision.VisionError` type, which `analyze` passes through unchanged. Images of 3x3 px and larger
   work.
 - Labels are sorted by confidence (highest first), filtered at or above the threshold, and capped
   at the limit (0 means no labels). The same input gives the same text and labels.
@@ -172,11 +177,12 @@ plus their throw paths). 2 are not covered (**N**: the macOS-27-only CoreVideo h
   with the reason "requires a display and Screen Recording permission"; on this VM all of them ran
   and passed. `noDisplay` and `frameEncodingFailed` cannot be caused without mocking the system
   frameworks, so they are covered only as values.
-- **Cancellation:** `analyze` does not check for task cancellation, and its Vision request runs
-  synchronously. The test only checks that a cancelled call ends with either a result or
-  `CancellationError` and that the analyzer still works afterwards.
-- **Not mocked:** nothing in ArchonVision is mocked. Images are rendered in the test process with
-  CoreGraphics/CoreText and encoded with ImageIO. The only stand-ins are a foreign `SCStream`
+- **Cancellation:** OCR/classification use cancellation-aware modern Vision requests. A cancelled call
+  can either complete, throw `CancellationError`, or throw Vision's exact request-cancelled error;
+  the test accepts only those outcomes and verifies that the analyzer still works afterwards. Accurate
+  recognition is degraded to fast on macOS because accurate OCR is broken by the platform.
+- **Not mocked:** nothing in ArchonVision is mocked. OCR text images are static PNG/JPEG/HEIC fixtures loaded through `Bundle.module`;
+  blank/dimension images are still generated in the test process. The only stand-ins are a foreign `SCStream`
   (built from an empty `SCContentFilter`) and a hand-built `CMSampleBuffer`, used to show that
   output from other streams is ignored.
 - **Other products:** the test target depends only on `ArchonVision`, and `Package.swift` cannot be

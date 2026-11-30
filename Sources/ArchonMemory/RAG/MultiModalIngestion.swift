@@ -62,29 +62,16 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
             throw ArchonMemoryError.documentLoadFailed("Decoded image dimensions exceed the OCR pixel safety limit.")
         }
 
-        let lines: [String]
         #if os(macOS)
-        lines = try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let request = VNRecognizeTextRequest()
-                    request.revision = VNRecognizeTextRequestRevision2
-                    request.recognitionLevel = .accurate
-                    request.usesLanguageCorrection = true
-                    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation ?? .up, options: [:])
-                    try handler.perform([request])
-                    continuation.resume(returning: (request.results ?? []).compactMap { $0.topCandidates(1).first?.string })
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        let accurateLines = try? await Self.recognizeLines(on: cgImage, orientation: orientation, level: .accurate)
+        let lines: [String]
+        if let accurateLines, !accurateLines.isEmpty {
+            lines = accurateLines
+        } else {
+            lines = try await Self.recognizeLines(on: cgImage, orientation: orientation, level: .fast)
         }
         #else
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        let observations = try await request.perform(on: cgImage, orientation: orientation)
-        lines = observations.compactMap { $0.topCandidates(1).first?.string }
+        let lines = try await Self.recognizeLines(on: cgImage, orientation: orientation, level: .accurate)
         #endif
 
         let marker = "\n[output truncated]"
@@ -115,4 +102,16 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
         return "Vision framework is unavailable on this target architecture."
         #endif
     }
+    private static func recognizeLines(
+        on image: CGImage,
+        orientation: CGImagePropertyOrientation?,
+        level: RecognizeTextRequest.RecognitionLevel
+    ) async throws -> [String] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = level
+        request.usesLanguageCorrection = true
+        let observations = try await request.perform(on: image, orientation: orientation)
+        return observations.compactMap { $0.topCandidates(1).first?.string }
+    }
+
 }

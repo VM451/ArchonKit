@@ -25,7 +25,7 @@ enum VisionTestFixtures {
         )!
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
+        let font = CTFontCreateWithName("Menlo-Bold" as CFString, fontSize, nil)
         for (index, line) in lines.enumerated() {
             let attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,

@@ -118,16 +118,7 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
         let classifyRequest = ClassifyImageRequest()
         async let classifications = classifyRequest.perform(on: image)
 
-        let textBlocks: [RecognizedTextBlock]
-        #if os(macOS)
-        if recognitionLevel == .accurate {
-            textBlocks = try await Self.recognizeAccurateTextOnmacOS(image: image, usesLanguageCorrection: usesLanguageCorrection)
-        } else {
-            textBlocks = try await Self.recognizeTextModern(image: image, level: recognitionLevel, usesLanguageCorrection: usesLanguageCorrection)
-        }
-        #else
-        textBlocks = try await Self.recognizeTextModern(image: image, level: recognitionLevel, usesLanguageCorrection: usesLanguageCorrection)
-        #endif
+        let textBlocks = try await Self.recognizeTextModern(image: image, level: recognitionLevel, usesLanguageCorrection: usesLanguageCorrection)
         let classificationResults = try await classifications
 
         let labels = classificationResults
@@ -148,6 +139,22 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
         level: RecognitionLevel,
         usesLanguageCorrection: Bool
     ) async throws -> [RecognizedTextBlock] {
+        #if os(macOS)
+        if level == .accurate {
+            let accurateBlocks = try? await performTextRecognition(image: image, level: .accurate, usesLanguageCorrection: usesLanguageCorrection)
+            if let accurateBlocks, !accurateBlocks.isEmpty { return accurateBlocks }
+            return try await performTextRecognition(image: image, level: .fast, usesLanguageCorrection: usesLanguageCorrection)
+        }
+        #endif
+        return try await performTextRecognition(image: image, level: level, usesLanguageCorrection: usesLanguageCorrection)
+    }
+
+
+    private static func performTextRecognition(
+        image: CGImage,
+        level: RecognitionLevel,
+        usesLanguageCorrection: Bool
+    ) async throws -> [RecognizedTextBlock] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = level == .accurate ? .accurate : .fast
         request.usesLanguageCorrection = usesLanguageCorrection
@@ -161,36 +168,6 @@ public struct AppleVisionAnalyzer: VisionFrameAnalyzer {
             )
         }
     }
-
-    #if os(macOS)
-    private static func recognizeAccurateTextOnmacOS(
-        image: CGImage,
-        usesLanguageCorrection: Bool
-    ) async throws -> [RecognizedTextBlock] {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let request = VNRecognizeTextRequest()
-                    request.revision = VNRecognizeTextRequestRevision2
-                    request.recognitionLevel = .accurate
-                    request.usesLanguageCorrection = usesLanguageCorrection
-                    try VNImageRequestHandler(cgImage: image).perform([request])
-                    let blocks = (request.results ?? []).compactMap { observation -> RecognizedTextBlock? in
-                        guard let candidate = observation.topCandidates(1).first else { return nil }
-                        return RecognizedTextBlock(
-                            text: candidate.string,
-                            confidence: candidate.confidence,
-                            boundingBox: rect(observation.boundingBox)
-                        )
-                    }
-                    continuation.resume(returning: blocks)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
-    }
-    #endif
 
     private static func rect(_ rect: NormalizedRect) -> VisionNormalizedRect {
         VisionNormalizedRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
