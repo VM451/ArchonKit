@@ -75,15 +75,9 @@ public struct OCRDocumentProcessor: MultiModalIngestionProvider {
             )
         }
 
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
-            source,
-            0,
-            [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: Self.maximumImageDimension,
-                kCGImageSourceCreateThumbnailWithTransform: true
-            ] as CFDictionary
-        ) else {
+        // Dimensions were validated above; decode the image directly rather
+        // than round-tripping through a thumbnail representation.
+        guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             return "Error: Unable to decode image buffer for OCR extraction."
         }
 

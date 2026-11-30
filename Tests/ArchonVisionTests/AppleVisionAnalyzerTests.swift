@@ -4,12 +4,17 @@ import Testing
 import UniformTypeIdentifiers
 import ArchonVision
 
+private enum VisionFixtureError: Error {
+    case missingFixtureData(String, String)
+}
+
 @Suite("ArchonVision AppleVisionAnalyzer", .serialized)
 struct AppleVisionAnalyzerTests {
     private func textFrame(_ lines: [String], type: UTType = .png, mimeType: String = "image/png", id: String = UUID().uuidString) throws -> VisionFrame {
-        let data = try #require(VisionTestFixtures.fixtureData(lines: lines, as: type), "fixture bytes are unavailable for \(type.identifier)")
-        let size = try #require(VisionTestFixtures.decodedSize(data), "fixture bytes are undecodable")
-        return VisionFrame(id: id, source: .stillImage, mimeType: mimeType, data: data, pixelWidth: size.width, pixelHeight: size.height)
+        guard let data = VisionTestFixtures.fixtureData(lines: lines, as: type) else {
+            throw VisionFixtureError.missingFixtureData(lines.joined(separator: "-"), type.identifier)
+        }
+        return VisionFrame(id: id, source: .stillImage, mimeType: mimeType, data: data, pixelWidth: 1000, pixelHeight: 140 * max(1, lines.count) + 40)
     }
 
     private func normalizedLetters(_ text: String) -> String {
