@@ -14,7 +14,7 @@ flowchart TD
     Policy --> Gate{Local-only or public-HTTPS?}
     Gate -->|Pass| Feature[Product feature proceeds]
     Gate -->|Fail| Err[Typed fail-closed error]
-    SOP --> Agent[ArchonAgent.LLMProvider conformance]
+    SOP --> Host[Host-supplied implementation]
     SOP --> Mem[ArchonMemory explicit adapter]
 ```
 

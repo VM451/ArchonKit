@@ -16,7 +16,7 @@ flowchart TD
     Budget -->|Over| Trunc[Truncate final fragment on char boundary]
     Budget -->|Within| Out[Assembled request context]
     Trunc --> Out
-    Out --> Agent[Hand to agent graph — then discarded]
+    Out --> Host[Use in the host request]
 ```
 
 Durable facts and filtering stay in `ArchonMemory`. Model-specific token
