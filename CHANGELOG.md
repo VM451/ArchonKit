@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Removed
+
+- Removed the Agent, Models, ModelsUI, Inference, ComputerUse, Connect, Sandbox,
+  Automation, MemoryProxima, Vision and Full products, plus the model CLI and
+  example app. Consumers of these products need to remove their imports or
+  provide replacements. Search, Context, Memory and Core remain available.
+- Removed the associated package dependencies. Memory and Search continue to
+  use GRDB.
+
 ### Added
 
 - AI / LLM context quality for `ArchonSearchClient.ask`: parallel page fetch,
@@ -11,7 +20,7 @@
   `SearchHostAuthority` (deterministic 0...1 domain weights), and date
   grounding (`lastModified`/`effectiveDate` on results, sources, citations).
 - Shared HTTPS and resolved-address network policy with fail-closed defaults.
-- Optional [`ArchonInference`](Documentation/reference/products/inference.md)
+- Optional [`ArchonInference`](https://github.com/VM451/ArchonKit/blob/3aa9c4852704df540161be5a2fa33340f8b59ed5/Documentation/reference/products/inference.md)
   selects Apple Core AI for exported models first and llama.cpp for local GGUF
   second. Both use `LLMProvider`; GGUF also offers a `ModelRuntimeAdapter`
   with header inspection, memory gating, GBNF JSON constraints, streaming
@@ -43,5 +52,5 @@
 - Custom `ToolEffectLedger` implementations must adopt
   `reserve(callID:toolName:)`, `record(_:)`, and `release(callID:)`.
 
-The MLX Swift, MLX LM, Hugging Face, and Transformers dependencies intentionally
-remain in `ArchonAgent` so local-agent functionality is ready out of the box.
+Before this removal, `ArchonAgent` included MLX Swift, MLX LM, Hugging Face,
+and Transformers for local-agent functionality.
