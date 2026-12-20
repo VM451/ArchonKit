@@ -1,62 +1,51 @@
 # Add ArchonKit to an application
 
-## 1. Add the package
+Add `https://github.com/VM451/ArchonKit.git` in Xcode or to your package
+dependencies. Pin a release tag or commit for reproducible builds.
 
-In Xcode, add:
+Select the products your target imports. Core supplies shared policies. Memory
+also uses Context, and Memory and Search use GRDB.
 
-```text
-https://github.com/VM451/ArchonKit.git
-```
+## Search
 
-For development, track `main`. For a production application, pin a release
-tag or commit so dependency resolution is reproducible.
-
-## 2. Choose products deliberately
-
-Import the smallest product set that owns the capability. Use
-[the product reference](../reference/products.md) for the complete map.
+Public web search sends a query to a remote search service. Ask for the host's
+permission before calling it.
 
 ```swift
-import ArchonCore
-import ArchonModels
-import ArchonAgent
+import ArchonSearch
+
+func searchWeb(_ query: String) async throws -> [SearchResult] {
+    let client = ArchonSearchClient(configuration: .onDevice())
+    return try await client.search(query)
+}
 ```
 
-Use `ArchonFull` only when the convenience facade is worth importing the full
-base graph. It does not include `ArchonMemoryProxima` or `ArchonInference`.
+The on-device configuration performs processing locally. Web search still
+requires a network connection.
 
-For on-device text generation from local assets, add
-[`ArchonInference`](../reference/products/inference.md) to the app target. Pass
-an exported Core AI model directory and/or a local GGUF file to
-`ArchonInference.makeProvider(...)`. It prefers Core AI and selects llama.cpp
-only if no Core AI asset was supplied or the device cannot run Core AI.
+## Context
 
-## 3. Configure the host boundary
+Register `ContextContributor` values with `ContextBuilder` and call
+`snapshot(budget:)` for a bounded request context. The [Context guide](../reference/products/context.md)
+describes ordering, cancellation and budgets.
 
-The application, not the package, provides:
+## Memory
 
-- API keys and secure credential storage;
-- entitlements and privacy usage descriptions;
-- App Intents registration and lifecycle forwarding;
-- model-family tokenizers and text-generation adapters;
-- MCP servers, search providers, and remote sandbox adapters; and
-- semantic observations, user approvals, and side-effect policy.
+Choose an app-owned database path and scope records to the relevant user.
 
-For model discovery, inject the catalog that the application intends users to
-browse. `ModelBrowserView` and `ModelLibraryView` apply the package's
-official-publisher MLX discovery boundary automatically; wrap direct catalog
-calls in `OfficialModelCatalog`. The bundled Gemma adaptive seed is only a
-compatibility convenience. See [Supported models and model-family policy](../reference/supported-models.md).
+```swift
+import ArchonMemory
 
-## 4. Select a policy
+func savePreference(databasePath: String, userID: String) async throws {
+    let memory = try await ArchonClient(config: ArchonConfig(databasePath: databasePath))
+    try await memory.add(memory: "Prefers concise answers", userId: userID)
+}
+```
 
-Choose local-only, local-preferred, Apple-only, or cloud-allowed behavior
-explicitly. Do not hide a fallback in a convenience initializer. See
-[local-first boundaries](../explanation/local-first-boundaries.md).
+The default embedding provider uses Apple Foundation Models where available.
+Supply a compatible provider when the host requires another implementation.
+CloudKit sync and Spotlight indexing require explicit configuration and host
+permissions.
 
-## 5. Verify the integration
-
-Run package checks, then validate in a consuming Xcode application on every
-target platform you claim to support. Package compilation cannot prove signed
-app entitlements, live UI behavior, physical-device performance, or a model's
-real tokenizer/function contract.
+Run the [package checks](validate-a-release.md), then verify permissions and
+entitlements in the consuming app.
