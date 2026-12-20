@@ -13,7 +13,8 @@ struct ArchonSearchFeaturesTests {
     
     private func makeTempHTMLDirectory(fileName: String, content: String) throws -> URL {
         let fileManager = FileManager.default
-        let tempDir = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tempDir = fileManager.temporaryDirectory
+            .appendingPathComponent("Archon vérification 東京 \(UUID().uuidString)")
         try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let htmlFile = tempDir.appendingPathComponent(fileName)
         try content.write(to: htmlFile, atomically: true, encoding: .utf8)
@@ -52,7 +53,7 @@ struct ArchonSearchFeaturesTests {
     @Test("Provider contract keeps local-only search off the network")
     func providerNetworkPolicy() async throws {
         let content = "Local ArchonKit memory and offline search."
-        let tempDir = try makeTempHTMLDirectory(fileName: "local.md", content: content)
+        let tempDir = try makeTempHTMLDirectory(fileName: "résumé 東京.md", content: content)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let provider = ArchonSearchProvider(engine: makeEngine(localWorkspaceRoots: [tempDir]))
