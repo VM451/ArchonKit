@@ -1,84 +1,30 @@
-# Configure network-backed adapters
+# Configure network access
 
-Network behavior is an application decision. ArchonKit keeps the local core
-usable without a network, then exposes explicit provider boundaries for cases
-where current web information, hosted models, remote MCP, or remote execution
-is required.
+Web search requires a network request even when parsing and ranking happen
+on the device. The host decides whether a request may leave the device.
 
-## Search
-
-Use a local workspace source with `localOnly` for offline search:
+For a local workspace, configure the allowed root and use a local-only request.
 
 ```swift
+import Foundation
 import ArchonSearch
 
-let localRequest = SearchRequest(
-    query: "release notes",
-    source: .localWorkspace(directoryPath: workspacePath),
-    networkPolicy: .localOnly
-)
-let localResponse = try await ArchonSearchProvider().search(localRequest)
+func searchWorkspace(_ directory: URL, query: String) async throws -> SearchResponse {
+    let engine = ArchonSearch(localWorkspaceRoots: [directory])
+    let provider = ArchonSearchProvider(engine: engine)
+    let request = SearchRequest(
+        query: query,
+        source: .localWorkspace(directoryPath: directory.path),
+        networkPolicy: .localOnly
+    )
+    return try await provider.search(request)
+}
 ```
 
-For public web discovery, opt into the boundary and inspect
-`SearchResponse.usedNetwork`:
+For web discovery, explicitly select a network source and `networkAllowed`.
+Inspect `SearchResponse.usedNetwork` when presenting the result. Optional
+SearXNG and Crawl4AI endpoints are configured by the host through
+`ArchonSearchConfiguration`. Review those endpoints before sending queries.
 
-```swift
-let webRequest = SearchRequest(
-    query: "Swift concurrency",
-    source: .duckDuckGo,
-    networkPolicy: .networkAllowed
-)
-let webResponse = try await ArchonSearchProvider().search(webRequest)
-```
-
-`localOnly` rejects network sources and rejects a live crawl for a local source.
-
-## Rank results without the network
-
-`rankedSearch` applies the local reranker (term overlap, freshness decay,
-host allow/block scoping, max-age filter) with no model or network call.
-Pass an Apple `NaturalLanguageSimilarity` for an on-device semantic boost:
-
-```swift
-import ArchonSearch
-
-let client = ArchonSearchClient(configuration: .onDevice())
-let ranked = try await client.rankedSearch(
-    "Swift concurrency",
-    options: SearchRankingOptions(maxAge: 90 * 86_400, blockHosts: ["spam.example"]),
-    similarity: NaturalLanguageSimilarity()
-)
-```
-
-## Register additional engines
-
-Host apps add named `SearchEngine` adapters (SearXNG, future Brave/Tavily/Exa
-adapters with host-owned credentials) to a `SearchEngineRegistry`. Fan-out is
-concurrent with per-engine failure isolation and deterministic URL dedupe:
-
-```swift
-let registry = SearchEngineRegistry()
-await registry.register(name: "on-device", engine: DuckDuckGoSearchEngine())
-let merged = await registry.searchAll("Swift concurrency", limit: 10)
-```
-
-## Model catalogs
-
-`HuggingFaceCatalog`, `RemoteModelCatalog`, and HTTP-backed role-specific
-catalogs are network-dependent. Inject a `ModelHTTPClient` and, when needed, a
-`ModelTokenStore`. The host controls whether that request is permitted and
-where credentials are stored.
-
-## Remote providers
-
-Cloud LLM providers, hosted search products, remote MCP servers, browser
-sessions, and container/microVM sandboxes should conform to ArchonKit-owned
-contracts at the application boundary. Keep vendor SDK types and credentials
-out of the default public API.
-
-## Audit the boundary
-
-Record the provider ID, policy, endpoint class, and whether the response used
-the network. Show the user when a local request is being upgraded to a remote
-operation. See [policies and typed failures](../reference/policies-and-errors.md).
+CloudKit synchronization in Memory is opt-in. The host owns the container,
+entitlements, permissions and account state.
