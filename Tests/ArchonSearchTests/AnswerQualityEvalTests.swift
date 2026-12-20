@@ -14,9 +14,7 @@ struct AnswerQualityEvalTests {
     }
 
     private func loadJSONFixtures() throws -> [AnswerQualityFixture] {
-        let here = URL(fileURLWithPath: #filePath, isDirectory: false)
-            .deletingLastPathComponent()
-        let url = here.appendingPathComponent("Fixtures/answer-quality.json")
+        let url = try #require(Bundle.module.url(forResource: "answer-quality", withExtension: "json"))
         let data = try Data(contentsOf: url)
         return try JSONDecoder().decode([AnswerQualityFixture].self, from: data)
     }

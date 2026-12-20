@@ -6,6 +6,10 @@ private enum ScopeCheckError: LocalizedError {
     case invalidPackageDescription
     case missingTarget(String)
     case unexpectedTargets(Set<String>)
+    case unexpectedProducts(Set<String>)
+    case unexpectedPackages(Set<String>)
+    case invalidProduct(String)
+    case invalidTargetType(String)
     case unexpectedDependencies(target: String, dependencies: Set<String>, expected: Set<String>)
 
     var errorDescription: String? {
@@ -18,6 +22,14 @@ private enum ScopeCheckError: LocalizedError {
             return "Expected target \(target) was not present in the package description."
         case let .unexpectedTargets(targets):
             return "Unlisted production targets require an explicit product-scope rule: \(targets.sorted().joined(separator: ", "))."
+        case let .unexpectedProducts(products):
+            return "Product list differs from the expected libraries: \(products.sorted().joined(separator: ", "))."
+        case let .unexpectedPackages(packages):
+            return "Direct dependencies differ from the expected packages: \(packages.sorted().joined(separator: ", "))."
+        case let .invalidProduct(product):
+            return "Product \(product) must be a library exporting its matching target."
+        case let .invalidTargetType(target):
+            return "Target \(target) has an unexpected type."
         case let .unexpectedDependencies(target, dependencies, expected):
             return "Target \(target) has dependencies [\(dependencies.sorted().joined(separator: ", "))], expected [\(expected.sorted().joined(separator: ", "))]."
         }
@@ -26,35 +38,13 @@ private enum ScopeCheckError: LocalizedError {
 
 private let expectedDependencies: [String: Set<String>] = [
     "ArchonCore": [],
-    "ArchonModels": ["ArchonCore"],
-    "ArchonAgentMacros": [
-        "SwiftSyntaxMacros@swift-syntax", "SwiftCompilerPlugin@swift-syntax",
-        "SwiftSyntax@swift-syntax", "SwiftSyntaxBuilder@swift-syntax"
-    ],
-    "ArchonAgent": [
-        "ArchonCore", "ArchonModels", "ArchonAgentMacros",
-        "MLX@mlx-swift", "MLXLLM@mlx-swift-lm", "MLXLMCommon@mlx-swift-lm",
-        "MLXHuggingFace@mlx-swift-lm", "HuggingFace@swift-huggingface",
-        "Tokenizers@swift-transformers"
-    ],
     "ArchonContext": ["ArchonCore"],
     "ArchonMemory": ["ArchonCore", "ArchonContext", "GRDB@GRDB.swift"],
-    "ArchonMemoryProxima": ["ArchonMemory", "ProximaKit@ProximaKit"],
     "ArchonSearch": ["ArchonCore", "GRDB@GRDB.swift"],
-    "ArchonSandbox": ["ArchonCore"],
-    "ArchonConnect": ["ArchonCore", "MCP@swift-sdk"],
-    "ArchonComputerUse": ["ArchonCore"],
-    "ArchonVision": ["ArchonCore"],
-    "ArchonAutomation": ["ArchonCore"],
-    "ArchonModelsUI": ["ArchonCore", "ArchonModels"],
-    "ArchonInference": ["ArchonCore", "ArchonModels", "ArchonAgent", "LlamaFramework", "CoreAILM@coreai-models"],
-    "ArchonFull": [
-        "ArchonCore", "ArchonModels", "ArchonAgent", "ArchonContext",
-        "ArchonMemory", "ArchonSearch", "ArchonSandbox", "ArchonConnect",
-        "ArchonComputerUse", "ArchonVision", "ArchonAutomation", "ArchonModelsUI"
-    ],
-    "ArchonModelCLI": ["ArchonAgent", "ArchonModels", "ArgumentParser@swift-argument-parser"],
-    "ArchonExampleApp": ["ArchonAgent", "ArchonModels", "ArchonModelsUI"]
+    "ArchonCoreTests": ["ArchonCore"],
+    "ArchonContextTests": ["ArchonContext"],
+    "ArchonMemoryTests": ["ArchonMemory", "ArchonContext"],
+    "ArchonSearchTests": ["ArchonSearch"]
 ]
 
 func dumpedPackageDescription() throws -> [String: Any] {
@@ -116,15 +106,34 @@ do {
         return (name, target)
     })
 
-    let productionTargets = Set(rawTargets.compactMap { target -> String? in
-        guard let type = target["type"] as? String,
-              type == "regular" || type == "executable" || type == "macro" else {
-            return nil
-        }
-        return target["name"] as? String
+    let packageTargets = Set(rawTargets.compactMap { target -> String? in
+        target["name"] as? String
     })
+    let products = package["products"] as? [[String: Any]] ?? []
+    let expectedProducts: Set<String> = ["ArchonCore", "ArchonContext", "ArchonMemory", "ArchonSearch"]
+    let productNames = Set(products.compactMap { $0["name"] as? String })
+    guard productNames == expectedProducts, products.count == expectedProducts.count else {
+        throw ScopeCheckError.unexpectedProducts(productNames.symmetricDifference(expectedProducts))
+    }
+    for product in products {
+        guard let name = product["name"] as? String,
+              product["targets"] as? [String] == [name],
+              (product["type"] as? [String: Any])?["library"] != nil else {
+            throw ScopeCheckError.invalidProduct(product["name"] as? String ?? "unknown")
+        }
+    }
+
+    let packages = package["dependencies"] as? [[String: Any]] ?? []
+    let packageNames = Set(packages.compactMap { dependency in
+        (dependency["sourceControl"] as? [[String: Any]])?.first?["identity"] as? String
+    })
+    let expectedPackages: Set<String> = ["grdb.swift"]
+    guard packageNames == expectedPackages, packages.count == expectedPackages.count else {
+        throw ScopeCheckError.unexpectedPackages(packageNames.symmetricDifference(expectedPackages))
+    }
+
     let expectedTargetNames = Set(expectedDependencies.keys)
-    let unlistedTargets = productionTargets.subtracting(expectedTargetNames)
+    let unlistedTargets = packageTargets.subtracting(expectedTargetNames)
     guard unlistedTargets.isEmpty else {
         throw ScopeCheckError.unexpectedTargets(unlistedTargets)
     }
@@ -132,6 +141,10 @@ do {
     for targetName in expectedDependencies.keys.sorted() {
         guard let target = targets[targetName] else {
             throw ScopeCheckError.missingTarget(targetName)
+        }
+        let expectedType = targetName.hasSuffix("Tests") ? "test" : "regular"
+        guard target["type"] as? String == expectedType else {
+            throw ScopeCheckError.invalidTargetType(targetName)
         }
         let actual = dependencies(in: target)
         let expected = expectedDependencies[targetName] ?? []

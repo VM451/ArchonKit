@@ -16,7 +16,7 @@ def run_bundle(products_dir: Path, bundle_name: str, timeout: int) -> tuple[str,
         return bundle_name, 127, False
 
     environment = os.environ.copy()
-    if bundle_name in {"ArchonMemoryTests", "ArchonVisionTests"}:
+    if bundle_name == "ArchonMemoryTests":
         environment["SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH"] = "1"
 
     print(f"[{bundle_name}] START {bundle}", flush=True)
