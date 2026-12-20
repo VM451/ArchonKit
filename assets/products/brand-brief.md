@@ -47,5 +47,5 @@ rules guide the glyph simplification.
 
 Each product mark was rendered at full size and at 16 px. The glyphs were
 checked for one dominant idea, small-size recognition, light/dark README
-compatibility, XML validity, and visual distinction from the other fourteen
-products.
+compatibility, XML validity, and visual distinction from the other
+product marks.

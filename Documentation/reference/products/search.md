@@ -20,7 +20,7 @@ containers, and zero API keys**.
   in an offscreen `WKWebView` when dynamic JavaScript rendering is required.
 - **Structured Storage**: Persisted locally via `SearchDatabase` using GRDB SQLite.
 - **Safety & Grounding**: Untrusted web text is isolated in `<reference_data>` envelopes
-  via `ContextBuilder`, and model citations are verified via `CitationGraph`.
+  via Search's own `ContextBuilder`, and citations are verified via `CitationGraph`.
 
 ### Optional Developer Companion Infrastructure (Docker)
 

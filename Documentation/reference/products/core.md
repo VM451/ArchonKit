@@ -24,8 +24,7 @@ transport, or UI implementation.
 - `ArchonAuditEvent` and `ArchonAuditSink` provide structured, redacted audit
   events for policy decisions and network boundaries. The package does not
   persist credentials or grant host permissions.
-- Shared model runtime/task/capability values are used by model and agent
-  routing.
+- Shared model runtime, task and capability values describe host capabilities.
 
 Keep host authorization and user-facing permission prompts in the consuming
 application. `ArchonCore` describes policy and observes host facts; it does not
