@@ -1,8 +1,5 @@
 # Explanation
 
-Explanation pages document architecture and rationale. They answer why a
-boundary exists and what trade-off it protects.
-
 - [System architecture](architecture.md)
 - [Dependency ownership](dependency-ownership.md)
 - [Local-first boundaries](local-first-boundaries.md)
