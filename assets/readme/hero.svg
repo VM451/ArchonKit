@@ -18,7 +18,7 @@
     <text x="64" y="200" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
           font-size="24" fill="#C9CCD4">A local-first AI kit for Apple platforms —</text>
     <text x="64" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-          font-size="24" fill="#C9CCD4">models, agents, memory, search, tools — on device.</text>
+          font-size="24" fill="#C9CCD4">search, context and memory on device.</text>
 
     <!-- Platform chips -->
     <g id="platform-chips" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17">
@@ -49,23 +49,19 @@
 
     <g id="module-chips" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" fill="#E6E2D6">
       <rect x="680" y="108" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
-      <text x="740" y="140" text-anchor="middle">Agent</text>
+      <text x="740" y="140" text-anchor="middle">Context</text>
       <rect x="816" y="108" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
       <text x="876" y="140" text-anchor="middle">Memory</text>
 
       <rect x="680" y="172" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
-      <text x="740" y="204" text-anchor="middle">Models</text>
+      <text x="740" y="204" text-anchor="middle">Search</text>
       <rect x="816" y="172" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
-      <text x="876" y="204" text-anchor="middle">Search</text>
+      <text x="876" y="204" text-anchor="middle">Core</text>
 
-      <rect x="680" y="236" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
-      <text x="740" y="268" text-anchor="middle">Sandbox</text>
-      <rect x="816" y="236" width="120" height="52" rx="10" fill="#161A21" stroke="#2C313C"/>
-      <text x="876" y="268" text-anchor="middle">Connect</text>
     </g>
 
     <text x="808" y="316" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-          font-size="15" fill="#7E8590">+ 7 more libraries · 2 tools</text>
+          font-size="15" fill="#7E8590">4 SwiftPM libraries</text>
 
     <!-- The single symbolic gate -->
     <rect x="940" y="184" width="24" height="24" rx="6" fill="#0C0E12" stroke="#E0A93E" stroke-width="1.5"/>
