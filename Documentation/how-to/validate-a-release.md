@@ -1,47 +1,24 @@
-# Validate a release
+# Validate a package change
 
-Use a layered evidence plan. Passing package tests is necessary but does not
-prove a signed app or physical-device integration.
-
-## Package checks
-
-From the repository root:
+From the repository root, use Xcode 27 or later and Swift 6.4 or later.
 
 ```bash
+swift package resolve
 swift package dump-package
-swift build -j 2
-swift test -j 2
-swift Tools/verify-competitor-scorecard.swift
+swift build --build-tests -j 2
 swift Tools/verify-product-scope.swift
 swift Tools/verify-dependency-licenses.swift
 git diff --check
 ```
 
-Run timing-sensitive checks separately with the opt-in command in
-[`Benchmarks/README.md`](../../Benchmarks/README.md).
+Run the test bundles at the release or pull-request gate using the path
+reported by `swift build --show-bin-path`.
 
-## Product acceptance
+```bash
+python3 Tools/run-xctest-bundles.py --products-dir "$(swift build --show-bin-path)" \\
+  ArchonCoreTests ArchonContextTests ArchonMemoryTests ArchonSearchTests
+```
 
-For each changed capability, include focused tests for:
-
-- cancellation, bounded resources, and typed failure behavior;
-- permission denial and local-only network rejection;
-- persistence, reopen, deletion, migration, and crash recovery where state is
-  durable;
-- security boundaries, path handling, credential redaction, and audit events;
-- compatibility across the claimed Apple platforms; and
-- performance on representative device tiers.
-
-## Consuming-app checks
-
-In a signed Xcode app, validate entitlements, privacy usage descriptions,
-App Intents, lifecycle delivery, accessibility, live UI, model loading with a
-real artifact, and physical-device behavior. Record blocked or untested gates
-explicitly; do not substitute simulator or package evidence for them.
-
-## Replacement gate
-
-An alternative implementation cannot become the default until it meets the
-[competitor scorecard](../reference/competitor-comparison.md), including recall,
-p95 latency, memory budget, persistence/recovery, migration, privacy, and
-consuming-app evidence.
+Package checks do not verify signed-app entitlements, live permissions or
+physical-device behavior. See [consuming-app checks](../reference/consuming-app-handoff.md).
+Historical results remain in [verification records](../verification/).
